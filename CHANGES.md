@@ -1,5 +1,11 @@
 # Cash Desk changes
 
+## 0.16.1 — Cash brought by the person comes after all the vouchers
+- The "Cash brought by the person" box no longer sits beside Voucher 1. It appears only after the voucher list ends (Enter on the empty next voucher box, which then goes away). Enter on it, empty or filled, shows the payout choices. Backspace on it, empty, goes back to the last voucher.
+- The total line shows the result as you type: total of all vouchers, and with cash brought, what the drawer pays (total + brought) and what comes back.
+- With cash brought, the Custom card (total + brought, brought comes back) is already chosen. Its text now reads "₹263 + ₹7 brought · ₹7 comes back"; the confirm box shows notes given, back, and the net paid.
+- Checked: the brought amount was, and is, added to the total of all the vouchers (not to voucher 1); the person is paid the total and their balance does not move. New test with two vouchers.
+
 ## 0.16.0 — Audit: nothing is deleted, auditor role, month close, voucher numbers
 - **Cancel instead of delete.** Delete in Entries now cancels. The entry stays, marked CANCELLED. A separate cancellation entry, dated the day you cancel, takes its cash, notes, person balance, bank balance and expense lines back out, so closed days keep their figures. A reason is required. A cancellation cannot itself be cancelled or edited.
 - **Audit → Cancelled entries.** First a short list (cancelled on, number, type, issued to, amount, cancelled by). Enter shows everything: the voucher's own date and time, who entered it, amounts, notes and coins, expense lines, remark, who cancelled it, when and why, and the cancellation entry. Entries deleted with the old Delete key show here as "deleted before audit", with who deleted them and when.

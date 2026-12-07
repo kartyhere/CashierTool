@@ -43,7 +43,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   assert.equal(await page.$$eval('.more-vouchers input', (n) => n.length), 1);
   assert.match(await page.textContent('.total-line'), /Total ₹263\s+·\s+2 vouchers: 120 \+ 143/);
   await page.keyboard.press('Enter');                        // add a third box again
-  await page.keyboard.type('0'); await page.keyboard.press('Enter');   // 0 ends the list
+  await page.keyboard.type('0'); await page.keyboard.press('Enter');   await page.keyboard.press('Enter');   // 0 ends the list; Enter on the empty brought box
   await page.waitForSelector('.card-opt');
   assert.match(await page.textContent('.card-opt.on'), /₹260/);
   await shot(page, 'm2-cards');
@@ -81,7 +81,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   for (let i = 0; i < 15; i++) { await page.keyboard.type('10'); await page.keyboard.press('Enter'); }
   assert.equal(await page.$$eval('.more-vouchers input', (n) => n.length), 15);
   assert.match(await page.textContent('.total-line'), /Total ₹150\s+·\s+15 vouchers/);
-  await page.keyboard.press('Enter');                        // empty 16th box: carry on
+  await page.keyboard.press('Enter');                        await page.keyboard.press('Enter');   // empty 16th box ends the list; empty brought box: carry on
   await page.waitForSelector('.card-opt');
   await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('.live.ok'));
   await page.keyboard.press('Enter');

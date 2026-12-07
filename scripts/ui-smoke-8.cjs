@@ -29,15 +29,20 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.waitForSelector('.overlay input'); await page.keyboard.type('Stores'); await page.keyboard.press('Enter');
   await page.waitForSelector('.overlay input'); await page.keyboard.press('Enter');
   await page.waitForSelector('.chip:not([hidden])');
-  // voucher 263, Tab to the brought field, 7
-  await page.keyboard.type('263'); await page.keyboard.press('Tab'); await page.keyboard.type('7');
+  // two vouchers 120 + 143, then (only after the list ends) the brought box: 7. Brought is added to the TOTAL 263.
+  assert.equal(await page.isVisible('input[aria-label="Brought by receiver"]'), false, 'brought box is not shown before the vouchers are entered');
+  await page.keyboard.type('120'); await page.keyboard.press('Enter'); await page.keyboard.type('143'); await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');                                        // empty voucher 3: the list ends, brought box next
+  await page.waitForSelector('input[aria-label="Brought by receiver"]:focus');
+  await page.keyboard.type('7');
+  assert.match(await page.textContent('.total-line'), /Total ₹263.*2 vouchers: 120 \+ 143.*with ₹7 brought: pay ₹270, ₹7 comes back/);
   await shot(page, 'b1-fields');
-  await page.keyboard.press('Enter'); await page.keyboard.press('Enter');   // second Enter: no second voucher
+  await page.keyboard.press('Enter');
   await page.waitForSelector('.card-opt');
   const cards = await page.$$eval('.card-opt', (n) => n.map((x) => x.textContent));
   assert.equal(cards.length, 3);
-  assert.match(cards[2], /Custom/); assert.match(cards[2], /₹270/); assert.match(cards[2], /brings back ₹7/); assert.match(cards[2], /balance settled/);
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  assert.match(cards[2], /Custom/); assert.match(cards[2], /₹270/); assert.match(cards[2], /₹263 \+ ₹7 brought · ₹7 comes back/); assert.match(cards[2], /balance settled/);
+  assert.match(await page.textContent('.card-opt.on'), /Custom/, 'with cash brought, the Custom card is already chosen');
   await shot(page, 'b2-cards');
   await page.keyboard.press('Enter');
   await page.waitForSelector('table.grid');
@@ -47,16 +52,17 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.waitForFunction(() => document.querySelector('.live.ok'));
   await shot(page, 'b3-breakup');
   await page.keyboard.press('Enter');
-  await page.selectOption('.lines-grid select', { label: 'Food' }); await page.focus('.lines-grid select'); await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await page.keyboard.press('F8');                                           // split later: this smoke is about the cash
+  await page.waitForSelector('input[aria-label="Remark"]:focus'); await page.keyboard.press('Enter');
   await page.waitForSelector('.overlay h2');
-  assert.match(await page.textContent('.overlay'), /Brought by receiver/);
+  const confirm = await page.textContent('.overlay');
+  assert.match(confirm, /120 \+ ₹143 = ₹263/); assert.match(confirm, /Cash brought by the person/); assert.match(confirm, /notes given ₹270, ₹7 back, net ₹263/);
   await shot(page, 'b4-confirm');
   await page.keyboard.press('y');
   await toast(page, 'Voucher saved: ₹263 paid to Meena');
-  // empty brought field still goes straight on with Enter in the amount box
+  // no cash brought: Enter on the empty brought box goes on to the cards
   await page.keyboard.type('meena'); await page.waitForFunction(() => document.querySelector('.pick div.on')); await page.keyboard.press('Enter');
-  await page.keyboard.type('100'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await page.keyboard.type('100'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
   await page.waitForSelector('.card-opt');
   assert.match(await page.textContent('.card-opt:nth-child(3)'), /exact voucher amount/);
   await app.close();

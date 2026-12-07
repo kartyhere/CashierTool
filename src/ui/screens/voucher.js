@@ -33,12 +33,17 @@
     const moreBox = h('div', { class: 'more-vouchers' });
     const totalNote = h('div', { class: 'total-line', hidden: true });
     const partsNow = () => amts.map((i) => Number(i.value || 0)).filter((n) => n > 0);
+    // The brought cash comes after every voucher is entered, and is added to the TOTAL of all of them:
+    // the drawer pays total + brought, the person hands the brought cash back, so the person still gets the total.
     function updateTotal() {
-      const p = partsNow();
+      const p = partsNow(); const total = p.reduce((t, n) => t + n, 0); const b = Number(broughtIn.value || 0);
       totalNote.hidden = p.length === 0;
-      totalNote.replaceChildren('Total ', h('b', {}, F.inr(p.reduce((t, n) => t + n, 0))), p.length > 1 ? `  ·  ${p.length} vouchers: ${p.join(' + ')}` : '');
+      totalNote.replaceChildren('Total ', h('b', {}, F.inr(total)), p.length > 1 ? `  ·  ${p.length} vouchers: ${p.join(' + ')}` : '',
+        b && total ? h('span', { class: 'brought-sum' }, `  ·  with ${F.inr(b)} brought: pay `, h('b', {}, F.inr(total + b)), `, ${F.inr(b)} comes back`) : '');
     }
     amountIn.addEventListener('input', updateTotal);
+    broughtIn.addEventListener('input', updateTotal);
+    const broughtField = h('label', { class: 'field brought-field', hidden: true }, h('span', {}, 'Cash brought by the person (₹, leave empty if none)'), broughtIn);
     function addVoucherRow() {
       const input = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', 'aria-label': `Voucher ${amts.length + 1} amount` });
       digits(input, 8); input.addEventListener('input', updateTotal);
@@ -46,12 +51,10 @@
       moreBox.append(h('label', { class: 'field' }, h('span', {}, `Voucher ${amts.length} (₹)`), input));
       input.focus();
     }
-    function clearVoucherRows() { amts.length = 1; moreBox.replaceChildren(); totalNote.hidden = true; }
+    function clearVoucherRows() { amts.length = 1; moreBox.replaceChildren(); totalNote.hidden = true; broughtField.hidden = true; }
     const s2 = h('div', { class: 'step', hidden: true },
-      h('div', { class: 'amount-row' },
-        h('label', { class: 'field' }, h('span', {}, 'Voucher 1 (₹)'), amountIn),
-        h('label', { class: 'field' }, h('span', {}, 'Brought by receiver (₹, Tab)'), broughtIn)),
-      moreBox, totalNote);
+      h('label', { class: 'field' }, h('span', {}, 'Voucher 1 (₹)'), amountIn),
+      moreBox, broughtField, totalNote);
 
     // ---- step 3: payout ----
     const cards = h('div', { class: 'cards', tabindex: '0', 'aria-label': 'Payout choices' });
@@ -152,10 +155,15 @@
       st.parts = parts; st.amount = parts.reduce((t, n) => t + n, 0); st.brought = Number(broughtIn.value || 0);
       await loadPreview();
     };
-    // Enter on a box: the next box; on the last box, a filled one adds another voucher and an empty one (or 0) carries on.
+    // Enter on a box: the next box; on the last box, a filled one adds another voucher and an empty one (or 0) ends the list
+    // and goes to the brought-cash box. Enter there (empty or filled) shows the payout choices.
     const enterOn = async (i) => {
       if (i < amts.length - 1) { amts[i + 1].focus(); amts[i + 1].select(); return; }
-      if (Number(amts[i].value || 0) === 0) { if (i === 0) { A.toast('Enter the voucher amount'); return; } await goPreview(); return; }
+      if (Number(amts[i].value || 0) === 0) {
+        if (i === 0) { A.toast('Enter the voucher amount'); return; }
+        amts.pop(); moreBox.lastElementChild.remove();                     // the empty box that ended the list goes away
+        broughtField.hidden = false; updateTotal(); broughtIn.focus(); broughtIn.select(); return;
+      }
       addVoucherRow();
     };
     amountIn.addEventListener('keydown', async (e) => {
@@ -164,9 +172,9 @@
       e.preventDefault(); await enterOn(0);
     });
     broughtIn.addEventListener('keydown', async (e) => {
-      if (e.key === 'Backspace' && broughtIn.value === '') { e.preventDefault(); amountIn.focus(); amountIn.select(); return; }
+      if (e.key === 'Backspace' && broughtIn.value === '') { e.preventDefault(); broughtField.hidden = true; const last = amts[amts.length - 1]; last.focus(); last.select(); return; }
       if (e.key !== 'Enter') return;
-      e.preventDefault(); await enterOn(0);
+      e.preventDefault(); await goPreview();
     });
     // boxes added later: Backspace on an empty one removes it and goes back up
     moreBox.addEventListener('keydown', async (e) => {
@@ -181,7 +189,9 @@
       try {
         st.preview = await api.voucher.preview({ personId: st.person.id, amount: st.amount, brought: st.brought, ...(customPayout !== undefined ? { payout: customPayout } : {}) });
       } catch (e) { A.toast(e.message); return; }
-      st.sel = 0;
+      // Cash brought means the Custom card (total + brought, brought comes back): it is chosen already.
+      const exactAt = st.preview.candidates.findIndex((c) => c.exact);
+      st.sel = st.brought && exactAt >= 0 && customPayout === undefined ? exactAt : 0;
       renderCards(); show('payout'); cards.focus();
     }
 
@@ -191,7 +201,7 @@
       cards.replaceChildren(...st.preview.candidates.map((c, i) => h('div', { class: 'card-opt' + (i === st.sel ? ' on' : '') },
         c.exact ? h('span', { class: 'tag' }, 'Custom') : null,
         h('b', {}, F.inr(c.gross)),
-        c.exact ? h('span', {}, c.brought ? `receiver brings back ${F.inr(c.brought)}` : 'exact voucher amount') : null,
+        c.exact ? h('span', {}, c.brought ? `${F.inr(c.payout)} + ${F.inr(c.brought)} brought · ${F.inr(c.brought)} comes back` : 'exact voucher amount') : null,
         h('span', {}, c.newBalance === 0 ? 'balance settled' : `then ${balanceText(c.newBalance)}`),
         c.custom ? h('span', { class: 'warn' }, 'typed by hand') : null,
         !c.withinLimit ? h('span', { class: 'warn' }, 'outside the balance limit') : null,
@@ -266,7 +276,7 @@
         const give = read(giveIn), back = read(backIn);
         const lines = st.splitLater ? [] : splits.getLines();
         const newBalance = Number(st.person.balance) + st.amount - c.payout;
-        const summaryLines = [['Person', st.person.name], [st.parts.length > 1 ? `Vouchers (${st.parts.length})` : 'Voucher', st.parts.length > 1 ? `${st.parts.map((n) => F.inr(n)).join(' + ')} = ${F.inr(st.amount)}` : F.inr(st.amount)], ['Pay', F.inr(c.payout)], ...(c.brought ? [['Brought by receiver', F.inr(c.brought)]] : []), ['Balance after', balanceText(newBalance)],
+        const summaryLines = [['Person', st.person.name], [st.parts.length > 1 ? `Vouchers (${st.parts.length})` : 'Voucher', st.parts.length > 1 ? `${st.parts.map((n) => F.inr(n)).join(' + ')} = ${F.inr(st.amount)}` : F.inr(st.amount)], ['Pay', F.inr(c.payout)], ...(c.brought ? [['Cash brought by the person', `${F.inr(c.brought)} (notes given ${F.inr(c.gross)}, ${F.inr(c.brought)} back, net ${F.inr(c.payout)})`]] : []), ['Balance after', balanceText(newBalance)],
           ['Give', piecesText(give) || 'nothing'], ...(sum(back) ? [['Receive back', piecesText(back)]] : []),
           ...(st.splitLater ? [['Expense split', 'later (not split yet)']] : lines.map((l) => [(st.parts.length > 1 ? `V${l.voucherNo} · ` : '') + types.find((t) => t.id === l.expenseTypeId).name, F.inr(l.amount)]))];
         if (remarkIn.value.trim()) summaryLines.push(['Remark', remarkIn.value.trim()]);

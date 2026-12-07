@@ -186,6 +186,20 @@ test('brought cash: third card pays voucher + brought, receiver hands the brough
   assert.equal(a.ledger.dashboard().drawer.total, before - 263);
 });
 
+test('brought cash with several vouchers: added to the TOTAL of all of them, the person still gets the total', async () => {
+  const a = await ready();
+  const ravi = a.person('Ravi');
+  const before = a.ledger.dashboard().drawer.total;
+  const c = a.ledger.previewVoucher({ personId: ravi, amount: 120 + 143, brought: 7 }).candidates.find((x) => x.exact);
+  assert.equal(c.payout, 263); assert.equal(c.gross, 270); assert.equal(c.newBalance, 0);
+  const r = a.ledger.saveVoucher({ personId: ravi, amount: 263, parts: [120, 143], give: { N200: 1, N50: 1, N20: 1 }, back: { C5: 1, C2: 1 }, splitLater: true });
+  assert.equal(r.paid, 263); assert.equal(r.newBalance, 0);
+  assert.equal(a.ledger.dashboard().drawer.total, before - 263);
+  // if the 7 is not taken back, the person is paid 270 and owes us 7: the balance shows it
+  const r2 = a.ledger.saveVoucher({ personId: ravi, amount: 263, parts: [120, 143], give: { N200: 1, N50: 1, N20: 1 }, splitLater: true });
+  assert.equal(r2.paid, 270); assert.equal(r2.newBalance, -7);
+});
+
 test('brought cash empty: third card is the exact voucher amount; bad brought value is refused', async () => {
   const a = await ready();
   const ravi = a.person('Ravi');
