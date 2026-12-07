@@ -42,6 +42,8 @@ class LedgerService {
     this.store = store;
     this.repo = repo;
     this.auth = auth;
+    // Audit lines written before 0.16 are chained once, so the log can be checked from the first line.
+    if (store.get("SELECT 1 AS x FROM audit_log WHERE hash IS NULL LIMIT 1")) store.transaction(() => repo.sealAudit());
   }
 
   today() { return localDay(this.store.now()); }
@@ -50,7 +52,9 @@ class LedgerService {
   // The day new entries go on. Blocked by a closed today, a PC clock set back, or an earlier day that was never closed
   // (an admin can go on with a written reason, which is kept in the audit log).
   _openDay(input) {
+    this._writer();
     const day = this.today();
+    if (this._monthClosedFor(day)) throw new UserError(`${day.slice(0, 7)} is closed. Nothing can be added to a closed month.`, 'MONTH_CLOSED');
     const last = this.repo.lastEntryDay();
     if (last && day < last) {
       throw new UserError(`This PC's date (${day}) is earlier than the last entry (${last}). Fix the Windows date and time, then try again.`, 'CLOCK_BEHIND');
@@ -117,12 +121,16 @@ class LedgerService {
     if (type !== undefined && type !== null && typeof type !== 'string') throw new UserError('Choose a valid type.');
     const rows = this.repo.listEntries({ day: d, type: type || null }).map((e) => ({
       id: e.id, day: e.day, at: e.created_at, user: e.user_name, type: e.type, source: e.source,
-      person: e.person_name, flag: e.flag, voucherAmount: e.voucher_amount, balanceDelta: e.balance_delta, lines: this.repo.linesOf(e.id),
+      person: e.person_name, flag: e.flag, voucherAmount: e.voucher_amount, balanceDelta: e.balance_delta,
+      lines: e.reverses_id ? this.repo.linesOf(e.reverses_id).map((l) => ({ ...l, amount: -l.amount })) : this.repo.linesOf(e.id),
       partyName: e.party_name, branch: e.branch_name, department: e.department_name, bank: e.bank_name,
       amount: Math.abs(e.cash_delta), cashDelta: e.cash_delta, bankDelta: e.bank_delta, remark: e.remark, reference: e.reference,
-      deleted: Boolean(e.deleted), pieces: this.repo.piecesOf(e.id), parts: e.parts_json ? JSON.parse(e.parts_json) : null,
+      deleted: Boolean(e.deleted), serial: e.serial, cancelled: Boolean(e.cancelled_at), reversesId: e.reverses_id, pieces: this.repo.piecesOf(e.id), parts: e.parts_json ? JSON.parse(e.parts_json) : null,
     })).map((e) => (e.type === 'exchange' ? { ...e, amount: Object.entries(e.pieces).reduce((t, [d, q]) => t + (q < 0 ? -q * BY_ID[d].value : 0), 0) } : e));
-    return { day: d, entries: rows, figures: figures(this.repo.entryDeltas(), d), closed: this.repo.dayIsClosed(d), mayEdit: this._mayEdit(this.auth.requireSession()) };
+    const versions = this.repo.versionCounts();
+    for (const r of rows) r.versions = versions[r.id] || 0;
+    const s = this.auth.requireSession();
+    return { day: d, entries: rows, figures: figures(this.repo.entryDeltas(), d), closed: this.repo.dayIsClosed(d), monthClosed: this._monthClosedFor(d), mayEdit: s.role !== 'auditor' && this._mayEdit(s), auditor: s.role === 'auditor' };
   }
 
   // ---- opening count ----
@@ -186,28 +194,6 @@ class LedgerService {
     });
   }
 
-  // ---- delete (marks the entry deleted; the row is never removed) ----
-  deleteEntry({ id: entryId }) {
-    const s = this.auth.requireSession();
-    id(entryId, 'an entry');
-    return this.store.transaction(() => {
-      const e = this.repo.getEntry(entryId);
-      if (!e || e.deleted) throw new UserError('That entry was not found.');
-      if (this.repo.dayIsClosed(e.day)) throw new UserError('That day is closed. Reopen the day to change it.', 'DAY_CLOSED');
-      if (!['opening', 'cash_in', 'voucher', 'settle', 'bank_deposit', 'exchange'].includes(e.type)) throw new UserError('This kind of entry cannot be deleted yet.');
-      const pieces = this.repo.piecesOf(entryId);
-      const counts = this.repo.drawerCounts();
-      for (const [denom, qty] of Object.entries(pieces)) {
-        if ((counts[denom] || 0) - qty < 0) {
-          throw new UserError(`Cannot delete: the drawer would have fewer than 0 of ${BY_ID[denom].label}. Some of these notes were paid out later.`, 'DRAWER_NEGATIVE');
-        }
-      }
-      this.repo.markDeleted(entryId);
-      this.repo.audit({ userId: s.userId, action: 'entry_delete', table: 'entries', rowId: entryId, before: { ...e, pieces } });
-      return { id: entryId };
-    });
-  }
-
   // ---- lists ----
   lists() {
     this.auth.requireSession();
@@ -253,3 +239,4 @@ require('./dayclose').install(LedgerService);
 require('./reports').install(LedgerService);
 require('./settings').install(LedgerService);
 require('./fsc').install(LedgerService);
+require('./audit').install(LedgerService);

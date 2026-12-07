@@ -11,6 +11,7 @@ const MIGRATIONS = [
   { version: 3, name: 'entry flag', file: 'migrations/003_entry_flag.sql' },
   { version: 4, name: 'voucher splits and edit permission', file: 'migrations/004_voucher_splits.sql' },
   { version: 5, name: 'party codes', file: 'migrations/005_party_codes.sql' },
+  { version: 6, name: 'audit: no deletes, auditor role, serials, versions, month close', file: 'migrations/006_audit.sql', foreignKeysOff: true },
 ];
 
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -36,14 +37,22 @@ function migrate(db, { now = () => new Date() } = {}) {
   const applied = [];
   for (const migration of MIGRATIONS) {
     if (migration.version <= from) continue;
+    // A table rebuild needs foreign keys off (they cannot be switched inside a transaction); they are checked before commit.
+    if (migration.foreignKeysOff) db.run('PRAGMA foreign_keys = OFF');
     db.run('BEGIN');
     try {
       db.exec(sqlFor(migration));
+      if (migration.foreignKeysOff) {
+        const bad = db.exec('PRAGMA foreign_key_check');
+        if (bad.length && bad[0].values.length) throw new Error('a link between tables would break');
+      }
       db.run('INSERT INTO migrations (version, applied_at) VALUES (?, ?)', [migration.version, now().toISOString()]);
       db.run('COMMIT');
     } catch (error) {
       try { db.run('ROLLBACK'); } catch { /* nothing open */ }
       throw new Error(`Database upgrade to version ${migration.version} failed: ${error.message}`);
+    } finally {
+      if (migration.foreignKeysOff) db.run('PRAGMA foreign_keys = ON');
     }
     applied.push(migration.version);
   }

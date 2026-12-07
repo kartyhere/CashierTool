@@ -36,7 +36,7 @@ test('bank deposit moves cash to the bank, appears in deposits, and can be delet
   assert.equal(d.drawer.total, 11005 - 5500);
   assert.equal(d.banks.find((b) => b.id === bank.id).balance, 5500);
   assert.throws(() => a.ledger.saveDeposit({ bankAccountId: bank.id, pieces: { N500: 99 } }), (e) => e.code === 'DRAWER_NEGATIVE');
-  a.ledger.deleteEntry({ id: r.id });
+  a.ledger.cancelEntry({ id: r.id, reason: 'wrong entry' });
   assert.equal(a.ledger.dashboard().drawer.total, 11005);
   assert.equal(a.ledger.dashboard().banks.find((b) => b.id === bank.id).balance, 0);
 });
@@ -67,5 +67,5 @@ test('exchange: equal values only, drawer total unchanged, pieces swap', async (
   assert.equal(e.amount, 500);
   // deleting is blocked if the swapped-in notes were already spent
   a.ledger.saveSettle({ personId: a.ledger.savePerson({ name: 'X' }).id, direction: 'pay', pieces: { N100: 6 } });
-  assert.throws(() => a.ledger.deleteEntry({ id: r.id }), (e2) => e2.code === 'DRAWER_NEGATIVE');
+  assert.throws(() => a.ledger.cancelEntry({ id: r.id, reason: 'wrong entry' }), (e2) => e2.code === 'DRAWER_NEGATIVE');
 });

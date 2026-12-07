@@ -1,5 +1,16 @@
 # Cash Desk changes
 
+## 0.16.0 — Audit: nothing is deleted, auditor role, month close, voucher numbers
+- **Cancel instead of delete.** Delete in Entries now cancels. The entry stays, marked CANCELLED. A separate cancellation entry, dated the day you cancel, takes its cash, notes, person balance, bank balance and expense lines back out, so closed days keep their figures. A reason is required. A cancellation cannot itself be cancelled or edited.
+- **Audit → Cancelled entries.** First a short list (cancelled on, number, type, issued to, amount, cancelled by). Enter shows everything: the voucher's own date and time, who entered it, amounts, notes and coins, expense lines, remark, who cancelled it, when and why, and the cancellation entry. Entries deleted with the old Delete key show here as "deleted before audit", with who deleted them and when.
+- **Edits keep every version.** A voucher's first version is kept when it is saved (or, for older vouchers, just before the first edit). H compares the original with any later version, changed rows marked CHANGED.
+- **Auditor role.** Settings → Users: R cycles admin → cashier → auditor; a new user can be made an auditor. An auditor sees the read-only menu (Entries, People, Day close, Reports, Audit, Service payment, Settings) and every detail, and the main process refuses every changing call.
+- **Month close (Audit → Month close).** Only a month that has ended, with every day closed, in order. It never reopens: its days cannot be reopened and the database refuses any entry, edit, expense line or day change dated in it. A mistake found later is corrected with a cancellation dated today. A backup is made after a month close.
+- **Voucher numbers.** Every new voucher gets the next number, e.g. CD/26-27/0001. Settings → Voucher numbers (Alt+6): prefix, financial year in the number (restarts every 1 April) or one running series, 3–8 digits, next number (forward only, never reused). Audit → Voucher number gaps lists any skipped numbers.
+- **Audit log chain and screen.** Every log line carries a hash of the line before it; lines written before 0.16 are chained once at start-up. Audit → Audit log shows the check result, filters by date, user and action, shows before and after for a line, and exports to Excel or PDF. Sign-ins and wrong sign-ins are in it.
+- **Database upgrade (version 6).** The users table is rebuilt to allow the auditor role (every user and id kept, links checked before saving). New: serial, cancellation link, versions, month closes, audit hashes, and triggers that refuse deletes.
+- Not yet: the yearly archive (see README, Not built).
+
 ## 0.15.2 — Dealer remarks flagged only when the dealer wrote one
 - Only the "Service DLR Remarks" column is read. A plain "Remarks" or "Remark" column (which belongs to someone else and is often filled on most rows) is ignored.
 - Filler in the dealer's column (blank, -, NA, nil, none, 0) is not a remark. A row is flagged only when the dealer wrote real text.

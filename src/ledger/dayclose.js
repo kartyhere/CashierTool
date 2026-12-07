@@ -119,6 +119,7 @@ function install(LedgerService) {
     if (!dayOk(day)) throw new UserError('Choose a valid date.');
     const why = text(reason, 200, 'The reason');
     if (!why || why.length < 3) throw new UserError('Write the reason for reopening.');
+    if (this._monthClosedFor(day)) throw new UserError(`${day.slice(0, 7)} is closed. A day in a closed month cannot be reopened.`, 'MONTH_CLOSED');
     return this.store.transaction(() => {
       if (!this.repo.dayIsClosed(day)) throw new UserError('That day is not closed.');
       const ids = this.repo.adjustEntries(day);

@@ -29,7 +29,8 @@ const launch = (env) => electron.launch({ executablePath: require('electron'), a
   await page.keyboard.press('Alt+3'); await page.waitForSelector('tr[data-id]');
   assert.match(await page.textContent('.page'), /May edit entries/);
   await page.keyboard.press('a'); await dialogType(page, 'meena'); await dialogType(page, 'abcd1234');
-  await page.waitForSelector('.overlay h2'); await page.keyboard.press('n');                       // cashier
+  await page.waitForSelector('.overlay h2'); await page.keyboard.press('n');
+  await page.waitForSelector('text=Make this user an auditor?'); await page.keyboard.press('n');     // cashier
   await page.waitForFunction(() => /meena/.test(document.body.textContent));
   const meenaRow = await page.evaluate(() => [...document.querySelectorAll('tr[data-id]')].findIndex((r) => /meena/.test(r.textContent)) + 1);
   await page.focus(`tbody tr:nth-child(${meenaRow})`);

@@ -21,7 +21,7 @@ const focusedText = (page) => page.evaluate(() => (document.activeElement.textCo
 
   // one column: every tile has the same left edge, each below the last
   const boxes = await page.$$eval('.menu button', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
-  assert.equal(boxes.length, 11);
+  assert.equal(boxes.length, 12);
   assert.equal(new Set(boxes.map((b) => b.x)).size, 1, 'all tiles share one left edge');
   assert.ok(boxes.every((b, i) => i === 0 || b.y > boxes[i - 1].y), 'each tile is below the one before');
   assert.match(await focusedText(page), /VOUCHER|Voucher/i);
@@ -40,7 +40,8 @@ const focusedText = (page) => page.evaluate(() => (document.activeElement.textCo
   assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true, 'focus is on the tab bar');
   assert.match(await focusedText(page), /General/);
   await shot(page, 'g2-settings-tabs');
-  // Left wraps to Backup (a page with a list), still on the tab bar; Left again: Notes and coins
+  // Left wraps to Voucher numbers, then Backup (a page with a list), still on the tab bar; Left again: Notes and coins
+  await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Voucher numbers/.test(document.querySelector('.tabs button.on').textContent));
   await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Backup/.test(document.querySelector('.tabs button.on').textContent));
   assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true);
   await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Notes and coins/.test(document.querySelector('.tabs button.on').textContent));

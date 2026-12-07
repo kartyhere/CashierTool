@@ -51,7 +51,7 @@ test('users: create, duplicate, password reset, role and active rules', async ()
   assert.throws(() => a.ledger.userSave({ username: 'ASHA', password: '5555' }), /taken/);
   assert.throws(() => a.ledger.userSave({ username: 'ab', password: '5555' }), /3 to 40/);
   assert.throws(() => a.ledger.userSave({ username: 'bob', password: '1' }), /4 to 128/);
-  assert.throws(() => a.ledger.userSave({ username: 'bob', password: '5555', role: 'boss' }), /admin or cashier/);
+  assert.throws(() => a.ledger.userSave({ username: 'bob', password: '5555', role: 'boss' }), /admin, cashier or auditor/);
   a.ledger.userSave({ id, password: '7777' });
   const karthik = a.ledger.usersList().users.find((u) => u.username === 'karthik');
   assert.throws(() => a.ledger.userSave({ id: karthik.id, role: 'cashier' }), /own role/);

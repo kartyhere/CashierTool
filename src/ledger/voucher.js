@@ -132,18 +132,22 @@ function install(LedgerService) {
   };
   // Who may change a saved voucher's split: an admin, or a user the admin gave the right. Only while the day is not closed.
   P._mayEdit = function (s) {
+    if (s.role === 'auditor') return false;
     if (s.role === 'admin') return true;
     const u = this.repo.getUser(s.userId);
     return Boolean(u && u.can_edit);
   };
   P.editVoucherSplit = function (input) {
-    const s = this.auth.requireSession();
+    const s = this._writer();
     if (!input || typeof input !== 'object') throw new UserError('Fill in the form.');
     needId(input.id, 'an entry');
     const remark = text(input.remark, 200, 'The remark');
     return this.store.transaction(() => {
       const e = this.repo.getEntry(input.id);
       if (!e || e.deleted || e.type !== 'voucher') throw new UserError('That voucher was not found.');
+      if (e.reverses_id) throw new UserError('A cancellation cannot be edited.');
+      if (e.cancelled_at) throw new UserError('That voucher is cancelled. It cannot be edited.');
+      if (this._monthClosedFor(e.day)) throw new UserError(`${e.day.slice(0, 7)} is closed. Nothing in a closed month can be changed.`, 'MONTH_CLOSED');
       if (this.repo.dayIsClosed(e.day)) throw new UserError('That day is closed. Ask an admin to reopen the day to change it.', 'DAY_CLOSED');
       if (!this._mayEdit(s)) throw new UserError('You do not have permission to change entries. Ask an admin.', 'FORBIDDEN');
       const parts = e.parts_json ? JSON.parse(e.parts_json) : [Number(e.voucher_amount)];
@@ -153,11 +157,13 @@ function install(LedgerService) {
         if (!t || !t.active) throw new UserError('An expense type is not available.');
       }
       const before = { lines: this.repo.linesOf(e.id), remark: e.remark };
+      this._ensureFirstVersion(e);
       this.repo.deleteLines(e.id);
       lines.forEach((l) => this.repo.insertLine(e.id, l));
       this.repo.setRemark(e.id, remark);
-      this.repo.audit({ userId: s.userId, action: 'voucher_split_edit', table: 'entries', rowId: e.id, before, after: { lines, remark } });
-      return { id: e.id };
+      const version = this.repo.insertVersion(e.id, s.userId, this._voucherSnapshot(this.repo.getEntry(e.id)));
+      this.repo.audit({ userId: s.userId, action: 'voucher_split_edit', table: 'entries', rowId: e.id, before, after: { lines, remark, version } });
+      return { id: e.id, version };
     });
   };
 
@@ -203,12 +209,14 @@ function install(LedgerService) {
       }
       const entryId = this.repo.insertEntry({
         day, userId: s.userId, type: 'voucher', personId: person.id, voucherAmount: amount, cashDelta: -paid, balanceDelta: delta,
-        remark, flag: outside ? 'outside_limit' : null, partsJson: parts ? JSON.stringify(parts) : null,
+        remark, flag: outside ? 'outside_limit' : null, partsJson: parts ? JSON.stringify(parts) : null, serial: this._takeSerial(day),
       });
       this.repo.insertPieces(entryId, net);
       lines.forEach((l) => this.repo.insertLine(entryId, l));
+      const saved = this.repo.getEntry(entryId);
+      this.repo.insertVersion(entryId, s.userId, this._voucherSnapshot(saved));
       this.repo.audit({ userId: s.userId, action: 'entry_save', table: 'entries', rowId: entryId, after: { type: 'voucher', person: person.name, amount, parts, paid, balanceDelta: delta, newBalance, lines, give, back } });
-      return { id: entryId, paid, newBalance, personName: person.name };
+      return { id: entryId, serial: saved.serial, paid, newBalance, personName: person.name };
     });
   };
 

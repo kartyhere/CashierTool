@@ -176,3 +176,8 @@ tr[tabindex]:focus .minus, tr[tabindex]:hover .minus { color: var(--ink); }
 .fsc-hit button.copy-utr { padding: 5px 10px; font-size: 11px; }
 .fsc-hit.selected button.copy-utr { border-color: var(--ink); color: var(--ink); }
 .fsc-hit button.copy-utr:focus-visible { background: var(--ink); color: var(--fill); outline: 2px solid var(--brand); outline-offset: 1px; }
+/* audit: changed rows in a version comparison */
+tr.changed td { font-weight: 700; }
+tr.changed td:last-child { color: var(--danger); }
+.panel .lines > div { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.panel .lines > div > span:first-child { color: var(--muted); font-family: 'Geist Mono', ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; padding-top: 3px; }

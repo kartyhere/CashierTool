@@ -12,6 +12,11 @@ const { assertPlain } = require('./security/guard');
 const { UserError } = require('./errors');
 
 const THEMES = ['dark', 'light'];
+// What an auditor may call once signed in: reading, exporting and their own sign-in. Everything else is refused before it runs.
+const AUDITOR_OK = new Set(['app.info', 'appearance.get', 'appearance.set', 'auth.status', 'auth.setup', 'auth.signIn', 'auth.signOut', 'auth.lock', 'auth.unlock',
+  'auth.changePassword', 'auth.touch', 'dashboard.get', 'entries.list', 'entry.detail', 'entry.versions', 'people.search', 'people.history', 'tally.list', 'day.info',
+  'morning.status', 'report.list', 'report.run', 'report.export', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
+  'users.list', 'denominations.list', 'lists.get', 'cancelled.list', 'months.list', 'audit.log', 'audit.check', 'audit.export', 'serial.get', 'serial.gaps']);
 
 function describe(error, log) {
   if (error instanceof UserError) {
@@ -32,6 +37,7 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
         assertPlain(payload);
         if (access === 'session') auth.requireSession({ allowLocked: true });
         else if (access === 'unlocked') auth.requireSession();
+        if (auth.session && auth.session.role === 'auditor' && !AUDITOR_OK.has(channel)) throw new UserError('An auditor can view everything but cannot change anything.', 'READ_ONLY');
         return { ok: true, data: await fn(payload === undefined || payload === null ? {} : payload) };
       } catch (error) {
         return describe(error, log);
@@ -62,7 +68,30 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('opening.save', 'unlocked', (p) => ledger.saveOpening(p));
   handle('cashin.save', 'unlocked', (p) => ledger.saveCashIn(p));
   handle('entries.list', 'unlocked', (p) => ledger.entries(p));
-  handle('entry.delete', 'unlocked', (p) => ledger.deleteEntry(p));
+  handle('entry.cancel', 'unlocked', (p) => ledger.cancelEntry(p));
+  handle('entry.detail', 'unlocked', (p) => ledger.entryDetail(p));
+  handle('entry.versions', 'unlocked', (p) => ledger.entryVersions(p));
+  handle('cancelled.list', 'unlocked', (p) => ledger.cancelledList(p));
+  handle('months.list', 'unlocked', () => ledger.monthsList());
+  handle('month.close', 'unlocked', (p) => {
+    const r = ledger.closeMonth(p);
+    return backups ? { ...r, backup: backups.auto('month close') } : r;
+  });
+  handle('audit.log', 'unlocked', (p) => ledger.auditLog(p));
+  handle('audit.check', 'unlocked', () => ledger.auditCheck());
+  handle('audit.export', 'unlocked', async (p) => {
+    const format = p.format;
+    if (format !== 'pdf' && format !== 'xlsx') throw new UserError('Choose PDF or Excel.');
+    const report = ledger.auditReport({ from: p.from || null, to: p.to || null, userId: p.userId || null, action: p.action || null });
+    const target = await chooseSavePath({ defaultName: `${report.fileName}.${format}`, format, folder: repo.getSetting('export_folder', null) });
+    if (!target) return { cancelled: true };
+    const bytes = format === 'pdf' ? require('./export/pdf').toPdf(report) : await require('./export/xlsx').toXlsx(report);
+    require('node:fs').writeFileSync(target, bytes);
+    return { path: target };
+  });
+  handle('serial.get', 'unlocked', () => ledger.serialGet());
+  handle('serial.save', 'unlocked', (p) => ledger.serialSave(p));
+  handle('serial.gaps', 'unlocked', () => ledger.serialGaps());
   handle('entry.editVoucher', 'unlocked', (p) => ledger.editVoucherSplit(p));
   handle('people.search', 'unlocked', (p) => ledger.searchPeople(p));
   handle('people.save', 'unlocked', (p) => ledger.savePerson(p));
@@ -183,4 +212,4 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('lists.save', 'unlocked', (p) => ledger.saveListItem(p));
 }
 
-module.exports = { registerIpc, THEMES };
+module.exports = { registerIpc, THEMES, AUDITOR_OK };

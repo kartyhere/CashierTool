@@ -56,9 +56,11 @@ class AuthService {
     return this.session;
   }
 
+  // role: one role, or a list (['admin', 'auditor'] for screens an auditor may look at but not change).
   requireRole(role) {
     const s = this.requireSession();
-    if (s.role !== role) throw new AuthError('Only an admin can do this.', 'FORBIDDEN');
+    const ok = Array.isArray(role) ? role.includes(s.role) : s.role === role;
+    if (!ok) throw new AuthError(s.role === 'auditor' ? 'An auditor can view everything but cannot change anything.' : 'Only an admin can do this.', 'FORBIDDEN');
     return s;
   }
 

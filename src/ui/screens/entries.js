@@ -1,5 +1,6 @@
 'use strict';
-// Entries: everything entered on a day, with the day's figures. Left / Right change the day, Delete removes an entry.
+// Entries: everything entered on a day, with the day's figures. Left / Right change the day. Nothing is ever deleted:
+// Delete cancels an entry (a separate cancellation entry, dated today, takes it back out), Enter shows it in full, H compares its versions.
 (function () {
   const A = window.CashDeskApp;
   const { h, api, F, Keys } = A;
@@ -24,7 +25,7 @@
       else if (e.parts) lines = e.parts.map((p, i) => `V${i + 1} ${F.inr(p)}: ${e.lines.filter((l) => l.voucherNo === i + 1).map(text).join(', ')}`).join(' | ');
       else lines = e.lines.map(text).join(', ');
       const bal = e.balanceDelta ? ` · balance ${e.balanceDelta > 0 ? '+' : '−'}${F.inr(Math.abs(e.balanceDelta), { symbol: false })}` : '';
-      return [e.person, F.inr(e.voucherAmount) + bal, lines, e.remark].filter(Boolean).join(' · ');
+      return [e.serial, e.person, F.inr(e.voucherAmount) + bal, lines, e.remark].filter(Boolean).join(' · ');
     }
     if (e.type === 'bank_deposit') return [e.bank, e.reference && `Ref ${e.reference}`, e.remark].filter(Boolean).join(' · ');
     if (e.type === 'exchange') return ['Exchange', e.remark].filter(Boolean).join(' · ');
@@ -41,16 +42,20 @@
     try { data = await api.entries.list(day ? { day } : {}); } catch (e) { A.toast(e.message); A.gateway(); return; }
     const f = data.figures;
 
-    const rows = data.entries.map((e) => h('tr', { tabindex: '0', class: e.deleted ? 'gone' : '', data: { menuItem: '1', id: String(e.id), deleted: e.deleted ? '1' : '' } },
+    const rows = data.entries.map((e) => h('tr', { tabindex: '0', class: e.deleted || e.cancelled ? 'gone' : '', data: { menuItem: '1', id: String(e.id), deleted: e.deleted ? '1' : '' } },
       h('td', {}, timeOf(e.at)),
-      h('td', {}, TYPES[e.type] || e.type, e.deleted ? h('span', { class: 'tag' }, 'deleted') : null, e.flag ? h('span', { class: 'tag' }, 'over limit') : null, e.type === 'voucher' && !e.deleted && !e.lines.length ? h('span', { class: 'tag' }, 'not split') : null, e.parts ? h('span', { class: 'tag' }, `${e.parts.length} vouchers`) : null),
+      h('td', {}, TYPES[e.type] || e.type, e.deleted ? h('span', { class: 'tag' }, 'deleted before audit') : null, e.cancelled ? h('span', { class: 'tag' }, 'cancelled') : null,
+        e.reversesId ? h('span', { class: 'tag' }, 'cancellation') : null, e.flag === 'outside_limit' ? h('span', { class: 'tag' }, 'over limit') : null,
+        e.type === 'voucher' && !e.deleted && !e.cancelled && !e.reversesId && !e.lines.length ? h('span', { class: 'tag' }, 'not split') : null,
+        e.parts ? h('span', { class: 'tag' }, `${e.parts.length} vouchers`) : null, e.versions > 1 ? h('span', { class: 'tag' }, `edited ×${e.versions - 1}`) : null),
       h('td', {}, detail(e), h('div', { class: 'lede' }, piecesText(e.pieces))),
       h('td', { class: 'n' + (e.cashDelta < 0 ? ' minus' : '') }, (e.type === 'exchange' ? '' : (e.cashDelta < 0 ? '−' : '+')) + F.inr(e.amount, { symbol: false })),
       h('td', {}, e.user)));
 
     const node = page({
       title: `Entries · ${data.day}`,
-      hints: ['← → change day', '↑ ↓ choose an entry', 'E edit the expense split of a voucher', 'Delete remove', 'Esc back'],
+      hints: data.auditor ? ['← → change day', '↑ ↓ choose an entry', 'Enter full details', 'H versions', 'Esc back']
+        : ['← → change day', '↑ ↓ choose an entry', 'Enter full details', 'E edit a voucher', 'H versions', 'Delete cancel', 'Esc back'],
       body: [
         h('div', { class: 'figures' }, [['Opening', f.opening], ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing', f.closing]]
           .map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, F.inr(v))))),
@@ -62,27 +67,36 @@
     });
     A.show(node);
 
+    // Cancel, never delete: the entry stays as it is, marked cancelled; a separate cancellation entry dated today takes it back out.
     async function remove() {
       const row = document.activeElement;
       if (!row || !row.dataset || !row.dataset.id) return;
-      if (row.dataset.deleted) { A.toast('That entry is already deleted'); return; }
       const entry = data.entries.find((x) => String(x.id) === row.dataset.id);
+      if (data.auditor) { A.toast('An auditor can view everything but cannot change anything'); return; }
+      if (entry.deleted || entry.cancelled) { A.toast('That entry is already cancelled'); return; }
+      if (entry.reversesId) { A.toast('This is a cancellation. It cannot be cancelled.'); return; }
       const yes = await A.confirmDialog({
-        title: 'Delete this entry?',
-        text: 'It stays in the record marked as deleted. The drawer is recalculated.',
-        lines: [['Type', TYPES[entry.type]], ['Amount', F.inr(entry.amount)], ['Notes and coins', piecesText(entry.pieces)]],
-        yesLabel: 'Delete',
+        title: 'Cancel this entry?',
+        text: 'Nothing is deleted. The entry stays, marked CANCELLED. A separate cancellation entry is made today and takes the amount and the notes back out. It shows in Audit → Cancelled.',
+        lines: [['Type', TYPES[entry.type]], ['Number', entry.serial || '—'], ['Amount', F.inr(entry.voucherAmount || entry.amount)], ['Notes and coins', piecesText(entry.pieces)]],
+        yesLabel: 'Cancel entry',
       });
       if (!yes) return;
-      try { await api.entries.delete(entry.id); A.toast('Entry deleted'); open(data.day); } catch (e) { A.toast(e.message); }
+      const reason = await A.promptDialog({ title: 'Why is it cancelled?', label: 'Reason (kept with the entry and in the audit log)' });
+      if (reason === null) return;
+      try { const r = await api.entries.cancel(entry.id, reason); A.toast(`Cancelled. Cancellation entry made on ${r.day}`); open(data.day); } catch (e) { A.toast(e.message); }
     }
+    const current = () => { const row = document.activeElement; return row && row.dataset && row.dataset.id ? data.entries.find((x) => String(x.id) === row.dataset.id) : null; };
+    const details = () => { const e = current(); if (!e) return false; window.CashDeskScreens.audit.detail(e.id, () => open(data.day)); return true; };
+    const versions = () => { const e = current(); if (!e) return true; window.CashDeskScreens.audit.versions(e.id, () => open(data.day)); return true; };
 
     // Edit the expense split (and remark) of a voucher. Money, notes and balances are never changed here.
     async function editSplit() {
       const row = document.activeElement;
       if (!row || !row.dataset || !row.dataset.id) return true;
       const entry = data.entries.find((x) => String(x.id) === row.dataset.id);
-      if (!entry || entry.type !== 'voucher' || entry.deleted) { A.toast('Only a voucher that is not deleted can be edited'); return true; }
+      if (!entry || entry.type !== 'voucher' || entry.deleted || entry.cancelled || entry.reversesId) { A.toast('Only a voucher that is not cancelled can be edited'); return true; }
+      if (data.monthClosed) { A.toast('That month is closed. Nothing in it can be changed.'); return true; }
       if (data.closed) { A.toast('That day is closed. An admin can reopen the day to change it.'); return true; }
       if (!data.mayEdit) { A.toast('You do not have permission to change entries. Ask an admin.'); return true; }
       splitEditor(entry, data.day);
@@ -91,7 +105,7 @@
     Keys.setScreen({
       root: node, menu: { root: node },
       onEsc: () => A.gateway(),
-      hotkeys: { e: editSplit, E: editSplit, ArrowLeft: () => open(shiftDay(data.day, -1)), ArrowRight: () => open(shiftDay(data.day, 1)), Delete: remove },
+      hotkeys: { e: editSplit, E: editSplit, h: versions, H: versions, Enter: details, ArrowLeft: () => open(shiftDay(data.day, -1)), ArrowRight: () => open(shiftDay(data.day, 1)), Delete: remove },
     });
     const first = node.querySelector('[data-menu-item]');
     if (first) first.focus();
@@ -110,7 +124,7 @@
       busy = true; error.textContent = '';
       try {
         await api.entries.editVoucher({ id: entry.id, lines: splits.getLines(), remark: remarkIn.value });
-        A.toast('Expense split saved');
+        A.toast('Saved. The earlier version is kept (H to compare).');
         open(day);
       } catch (e) { error.textContent = e.message; } finally { busy = false; }
     }

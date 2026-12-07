@@ -221,8 +221,10 @@
   const MENU = [
     ['V', 'Voucher', 'F5', 'voucher'], ['I', 'Cash in', 'F6', 'cashin'], ['D', 'Bank deposit', 'F4', 'deposit'], ['X', 'Exchange', '', 'exchange'],
     ['T', 'Tally check', 'Ctrl+T', 'tally'], ['E', 'Entries', '', 'entries'], ['P', 'People', '', 'people'], ['C', 'Day close', '', 'dayclose'],
-    ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
+    ['R', 'Reports', '', 'reports'], ['A', 'Audit', '', 'audit'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
   ];
+  // What an auditor sees in the menu: everything that only reads.
+  const AUDITOR_MENU = new Set(['entries', 'people', 'dayclose', 'reports', 'audit', 'fsc', 'settings']);
 
   function enterGateway(user) {
     session = user; locked = false;
@@ -231,20 +233,23 @@
   }
 
   function open(screen) {
-    if (screen === 'settings' && (!session || session.role !== 'admin')) { toast('Only an admin can open Settings'); return; }
+    if (screen === 'settings' && (!session || (session.role !== 'admin' && session.role !== 'auditor'))) { toast('Only an admin can open Settings'); return; }
+    if (session && session.role === 'auditor' && !AUDITOR_MENU.has(screen)) { toast('An auditor can view everything but cannot change anything'); return; }
     Screens[screen].open();
   }
 
   async function gateway() {
     let dash = null;
     try { dash = await api.dashboard.get(); } catch (e) { toast(e.message); }
+    const auditor = session && session.role === 'auditor';
     const menu = h('div', { class: 'menu', role: 'menu' },
-      MENU.map(([key, label, fkey, screen], i) => h('button', {
+      MENU.filter(([, , , screen]) => !auditor || AUDITOR_MENU.has(screen)).map(([key, label, fkey, screen], i) => h('button', {
         type: 'button', class: screen ? '' : 'soon', role: 'menuitem', data: { menuItem: '1', key },
         on: { click: () => (screen ? open(screen) : toast(`${label} arrives in a later phase`)) },
       }, h('span', { class: 'num' }, String(i + 1).padStart(2, '0')), label, h('span', { class: 'key' }, fkey || key))));
 
     const side = h('div', { class: 'dash' });
+    if (auditor) side.append(h('div', { class: 'banner' }, 'Auditor: you can open every screen, report, cancelled voucher and closed month. Nothing can be changed from this account.'));
     if (dash) {
       if (dash.clockBehind) side.append(h('div', { class: 'banner bad' }, "This PC's date is earlier than the last entry. Fix the Windows date and time before adding entries."));
       if (dash.backupOff && session && session.role === 'admin') {
@@ -282,15 +287,15 @@
 
     const node = h('div', { class: 'screen' },
       h('div', { class: 'topbar' },
-        h('span', { class: 'who' }, `Signed in: ${session.username}`),
+        h('span', { class: 'who' }, `Signed in: ${session.username}${auditor ? ' (auditor, view only)' : ''}`),
         h('div', { class: 'tools' },
           h('button', { type: 'button', on: { click: lockNow } }, 'Lock'),
           themeButton(),
           h('button', { type: 'button', on: { click: askSignOut } }, 'Sign out'))),
       h('div', { class: 'gateway' }, h('h1', {}, 'Gateway'), menu, side),
-      h('div', { class: 'statusbar' }, h('span', {}, 'Enter open'), h('span', {}, 'Letter jump'), h('span', {}, 'F6 cash in'), h('span', {}, 'Esc sign out'), h('span', {}, 'Ctrl+L lock')));
+      h('div', { class: 'statusbar' }, h('span', {}, 'Enter open'), h('span', {}, 'Letter jump'), auditor ? null : h('span', {}, 'F6 cash in'), h('span', {}, 'Esc sign out'), h('span', {}, 'Ctrl+L lock')));
     show(node);
-    const hotkeys = {
+    const hotkeys = auditor ? { 'Ctrl+L': lockNow } : {
       'Ctrl+L': lockNow,
       F5: () => open('voucher'),
       F4: () => open('deposit'),

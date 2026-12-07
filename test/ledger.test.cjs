@@ -75,7 +75,7 @@ test('bank withdrawal lowers the bank and needs a confirm to go below zero', asy
   assert.equal(a.ledger.dashboard().drawer.total, 1000);
 });
 
-test('delete: marks, audits, blocks when the drawer would go negative', async () => {
+test('cancel: blocked when the drawer would go negative', async () => {
   const a = await signedIn();
   a.ledger.saveOpening({ pieces: { N500: 4 } });
   const c = a.ledger.saveCashIn({ source: 'customer', pieces: { N500: 2 } });
@@ -84,19 +84,23 @@ test('delete: marks, audits, blocks when the drawer would go negative', async ()
     const id = a.repo.insertEntry({ day: a.ledger.today(), userId: 1, type: 'voucher', cashDelta: -2500 });
     a.repo.insertPieces(id, { N500: -5 });
   });
-  rejects(() => a.ledger.deleteEntry({ id: c.id }), 'DRAWER_NEGATIVE');
+  rejects(() => a.ledger.cancelEntry({ id: c.id, reason: 'wrong entry' }), 'DRAWER_NEGATIVE');
   assert.equal(a.ledger.dashboard().drawer.total, 500);
 });
-test('delete a cash in that is untouched', async () => {
+test('cancel a cash in that is untouched: a separate entry takes it back out, nothing is deleted', async () => {
   const a = await signedIn();
   const c = a.ledger.saveCashIn({ source: 'customer', pieces: { N500: 2 } });
-  a.ledger.deleteEntry({ id: c.id });
+  a.ledger.cancelEntry({ id: c.id, reason: 'wrong entry' });
   assert.equal(a.ledger.dashboard().drawer.total, 0);
-  const e = a.ledger.entries().entries[0];
-  assert.equal(e.deleted, true);
-  assert.equal(a.store.all("SELECT * FROM audit_log WHERE action='entry_delete'").length, 1);
-  assert.equal(a.store.all('SELECT * FROM entries').length, 1, 'row is kept');
-  assert.throws(() => a.ledger.deleteEntry({ id: c.id }), /not found/);
+  const list = a.ledger.entries().entries;
+  assert.equal(list.length, 2, 'the original and its cancellation');
+  assert.equal(list[0].cancelled, true); assert.equal(list[0].deleted, false);
+  assert.equal(list[1].reversesId, c.id);
+  assert.equal(a.store.all("SELECT * FROM audit_log WHERE action='entry_cancel'").length, 1);
+  assert.throws(() => a.ledger.cancelEntry({ id: c.id, reason: 'wrong entry' }), /already cancelled/);
+  assert.throws(() => a.ledger.cancelEntry({ id: list[1].id, reason: 'wrong entry' }), /itself a cancellation/);
+  assert.throws(() => a.ledger.deleteEntry({ id: c.id }), (e) => e.code === 'NO_DELETE');
+  assert.throws(() => a.store.transaction(() => a.store.run('DELETE FROM entries WHERE id = ?', [c.id])), /never deleted/);
 });
 
 test('closed day and a clock set back both block new entries', async () => {

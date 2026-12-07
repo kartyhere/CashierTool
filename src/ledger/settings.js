@@ -19,7 +19,7 @@ function install(LedgerService) {
   const P = LedgerService.prototype;
 
   P.settingsGet = function () {
-    this.auth.requireRole('admin');
+    this.auth.requireRole(['admin', 'auditor']);
     return { fields: Object.entries(FIELDS).map(([key, [label, def, min, max, kind]]) => ({ key, label, kind, min, max, default: def, value: kind === 'int' ? this._number(key, def, min) : this.repo.getSetting(key, def) })) };
   };
 
@@ -54,8 +54,8 @@ function install(LedgerService) {
 
   // ---- users ----
   P.usersList = function () {
-    this.auth.requireRole('admin');
-    return { users: this.repo.usersAll().map((u) => ({ id: u.id, username: u.username, role: u.role, active: Boolean(u.active), canEdit: u.role === 'admin' || Boolean(u.can_edit) })) };
+    this.auth.requireRole(['admin', 'auditor']);
+    return { users: this.repo.usersAll().map((u) => ({ id: u.id, username: u.username, role: u.role, active: Boolean(u.active), canEdit: u.role === 'admin' || (u.role !== 'auditor' && Boolean(u.can_edit)) })) };
   };
 
   // New user: { username, password, role }. Existing: { id, role?, active?, password? } (an admin sets a new password for them).
@@ -63,7 +63,7 @@ function install(LedgerService) {
     const s = this.auth.requireRole('admin');
     const hasher = this.auth.hasher;
     const role = input.role;
-    if (role !== undefined && role !== 'admin' && role !== 'cashier') throw new UserError('The role must be admin or cashier.');
+    if (role !== undefined && !['admin', 'cashier', 'auditor'].includes(role)) throw new UserError('The role must be admin, cashier or auditor.');
     if (!input.id) {
       const name = hasher.validateUsername(input.username);
       hasher.validatePassword(input.password);
@@ -96,7 +96,7 @@ function install(LedgerService) {
 
   // ---- denominations: a hidden one is never suggested (any pieces still in the drawer are still counted) ----
   P.denominationsList = function () {
-    this.auth.requireRole('admin');
+    this.auth.requireRole(['admin', 'auditor']);
     const stock = this.repo.drawerCounts();
     return { denominations: this.repo.denominationRows().map((d) => ({ id: d.id, value: d.value, kind: d.kind, hidden: Boolean(d.hidden), inDrawer: stock[d.id] || 0 })) };
   };

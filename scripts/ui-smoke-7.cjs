@@ -36,6 +36,7 @@ const dialogType = async (page, text) => { await page.waitForSelector('.overlay 
   await page.keyboard.press('Alt+3'); await page.waitForSelector('table');
   await page.keyboard.press('a'); await dialogType(page, 'asha'); await dialogType(page, '5555');
   await page.waitForSelector('.overlay h2'); await page.keyboard.press('n');
+  await page.waitForSelector('text=Make this user an auditor?'); await page.keyboard.press('n');                // cashier
   await page.waitForFunction(() => /asha/.test(document.querySelector('.page').textContent));
   await shot(page, 'p6-users');
 

@@ -135,7 +135,7 @@ test('deleting a voucher gives the notes and the balance back; blocked if it wou
   const ravi = a.person('Ravi');
   const total = a.ledger.dashboard().drawer.total;
   const r = a.pay(ravi, 240, { N200: 1, N20: 2 });
-  a.ledger.deleteEntry({ id: r.id });
+  a.ledger.cancelEntry({ id: r.id, reason: 'wrong entry' });
   assert.equal(a.ledger.dashboard().drawer.total, total);
   assert.equal(a.ledger.personHistory({ id: ravi }).person.balance, 0);
   // a change-back voucher whose notes were then paid out cannot be deleted
@@ -143,7 +143,7 @@ test('deleting a voucher gives the notes and the balance back; blocked if it wou
   const p = b.person('Sita');
   const v = b.pay(p, 300, { N500: 1 }, { back: { N200: 1 } });         // paid 300, drawer gains one N200
   b.ledger.saveSettle({ personId: p, direction: 'pay', pieces: { N200: 1 } });
-  assert.throws(() => b.ledger.deleteEntry({ id: v.id }), (e) => e.code === 'DRAWER_NEGATIVE');
+  assert.throws(() => b.ledger.cancelEntry({ id: v.id, reason: 'wrong entry' }), (e) => e.code === 'DRAWER_NEGATIVE');
 });
 
 test('upgrade from version 2: the data stays and the flag column appears', async () => {
@@ -160,7 +160,7 @@ test('upgrade from version 2: the data stays and the flag column appears', async
   vault.write('cashdesk.db', Buffer.from(db.export()));
   const { Store } = require('../src/db/store');
   const store = Store.open({ SQL, vault });
-  assert.equal(store.get('SELECT MAX(version) AS v FROM migrations').v, 5);
+  assert.equal(store.get('SELECT MAX(version) AS v FROM migrations').v, require('../src/db/migrations').LATEST);
   assert.equal(store.get('SELECT cash_delta, flag, parts_json FROM entries').cash_delta, 500);
   assert.equal(store.get('SELECT can_edit FROM users').can_edit, 1);
   assert.equal(store.all('SELECT * FROM expense_types').length, 7);

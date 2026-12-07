@@ -1,11 +1,12 @@
 'use strict';
-// Settings (admin only): General, Lists, Users, Denominations, Backup. Alt+Left / Alt+Right (or Alt+1 to 5) switch tab.
+// Settings (admin; an auditor may look): General, Lists, Users, Denominations, Backup, Voucher numbers. Alt+Left / Alt+Right (or Alt+1 to 6) switch tab.
 (function () {
   const A = window.CashDeskApp;
   const { h, api, F, Keys } = A;
   const { page } = window.CashDeskShared;
 
-  const TABS = [['general', 'General'], ['lists', 'Lists'], ['users', 'Users'], ['denoms', 'Notes and coins'], ['backup', 'Backup']];
+  const TABS = [['general', 'General'], ['lists', 'Lists'], ['users', 'Users'], ['denoms', 'Notes and coins'], ['backup', 'Backup'], ['serial', 'Voucher numbers']];
+  const ROLE = { admin: 'Admin', cashier: 'Cashier', auditor: 'Auditor (view only)' };
   const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
   const kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
 
@@ -37,6 +38,7 @@
       if (tabKey === 'general') await general(done);
       else if (tabKey === 'users') await users(done, open);
       else if (tabKey === 'denoms') await denoms(done, open);
+      else if (tabKey === 'serial') await serial(done, open);
       else await backup(done, open);
     } catch (e) { A.toast(e.message); A.gateway(); }
   }
@@ -70,26 +72,63 @@
     const { users: list } = await api.users.list();
     const selected = () => { const r = document.activeElement; return r && r.dataset && r.dataset.id ? list.find((u) => String(u.id) === r.dataset.id) : null; };
     const rows = list.map((u) => h('tr', { tabindex: '0', class: u.active ? '' : 'gone', data: { menuItem: '1', id: String(u.id) } },
-      h('td', {}, u.username, u.active ? null : h('span', { class: 'tag' }, 'off')), h('td', {}, u.role === 'admin' ? 'Admin' : 'Cashier'), h('td', {}, u.canEdit ? 'Yes' : 'No')));
+      h('td', {}, u.username, u.active ? null : h('span', { class: 'tag' }, 'off')), h('td', {}, ROLE[u.role] || u.role), h('td', {}, u.canEdit ? 'Yes' : 'No')));
     const act = async (fn) => { try { await fn(); reopen('users', 'content'); } catch (e) { A.toast(e.message); } };
     async function add() {
       const username = await A.promptDialog({ title: 'New user', label: 'Username (3 to 40 characters)' }); if (username === null) return;
       const password = await A.promptDialog({ title: 'New user', label: 'Password or PIN (4 or more characters)', secret: true }); if (password === null) return;
-      const admin = await A.confirmDialog({ title: 'Make this user an admin?', text: 'Yes: admin (settings, users, reopen). No: cashier.', yesLabel: 'Admin' });
-      await act(async () => { await api.users.save({ username, password, role: admin ? 'admin' : 'cashier' }); A.toast(`${username} added`); });
+      const admin = await A.confirmDialog({ title: 'Make this user an admin?', text: 'Yes: admin (settings, users, reopen, month close). No: choose cashier or auditor next.', yesLabel: 'Admin' });
+      const auditor = admin ? false : await A.confirmDialog({ title: 'Make this user an auditor?', text: 'Yes: auditor. Sees every screen, report, cancelled voucher, closed month and the audit log, and cannot change anything. No: cashier.', yesLabel: 'Auditor' });
+      const newRole = admin ? 'admin' : auditor ? 'auditor' : 'cashier';
+      await act(async () => { await api.users.save({ username, password, role: newRole }); A.toast(`${username} added as ${ROLE[newRole]}`); });
     }
     async function reset() {
       const u = selected(); if (!u) return;
       const password = await A.promptDialog({ title: `New password for ${u.username}`, label: 'Password or PIN', secret: true }); if (password === null) return;
       await act(async () => { await api.users.save({ id: u.id, password }); A.toast('Password changed'); });
     }
-    const role = () => { const u = selected(); if (u) act(() => api.users.save({ id: u.id, role: u.role === 'admin' ? 'cashier' : 'admin' })); return true; };
+    const NEXT_ROLE = { admin: 'cashier', cashier: 'auditor', auditor: 'admin' };
+    const role = () => { const u = selected(); if (u) act(() => api.users.save({ id: u.id, role: NEXT_ROLE[u.role] || 'cashier' })); return true; };
     const toggle = () => { const u = selected(); if (u) act(() => api.users.save({ id: u.id, active: !u.active })); return true; };
-    const edit = () => { const u = selected(); if (u) { if (u.role === 'admin') A.toast('An admin can always edit'); else act(() => api.users.save({ id: u.id, canEdit: !u.canEdit })); } return true; };
+    const edit = () => { const u = selected(); if (u) { if (u.role === 'admin') A.toast('An admin can always edit'); else if (u.role === 'auditor') A.toast('An auditor never edits'); else act(() => api.users.save({ id: u.id, canEdit: !u.canEdit })); } return true; };
     done(h('div', { class: 'block panel', style: 'max-width:640px' },
-      h('p', { class: 'lede', style: 'margin-bottom:12px' }, 'A cashier can do the daily work but cannot open Settings, change users or reopen a closed day. "May edit entries" lets a cashier change the expense split of vouchers made on a day that is not closed yet. Users are switched off, never deleted, so the log keeps their name.'),
+      h('p', { class: 'lede', style: 'margin-bottom:12px' }, 'A cashier can do the daily work but cannot open Settings, change users or reopen a closed day. An auditor sees everything, closed months included, and cannot change anything. "May edit entries" lets a cashier edit or cancel vouchers on a day that is not closed yet. Nobody can delete an entry. Users are switched off, never deleted, so the log keeps their name.'),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Role'), h('th', {}, 'May edit entries'))), h('tbody', {}, rows))),
-    ['↑ ↓ choose', 'A add', 'P new password', 'R admin / cashier', 'E may edit entries', 'Space on / off'], { menu: true, hotkeys: { e: edit, E: edit, a: () => { add(); return true; }, A: () => { add(); return true; }, p: () => { reset(); return true; }, P: () => { reset(); return true; }, r: role, R: role, ' ': toggle, Space: toggle } });
+    ['↑ ↓ choose', 'A add', 'P new password', 'R role: admin → cashier → auditor', 'E may edit entries', 'Space on / off'], { menu: true, hotkeys: { e: edit, E: edit, a: () => { add(); return true; }, A: () => { add(); return true; }, p: () => { reset(); return true; }, P: () => { reset(); return true; }, r: role, R: role, ' ': toggle, Space: toggle } });
+  }
+
+  // Voucher serial numbers: prefix / financial year / running number. The next number can only move forward.
+  async function serial(done, reopen) {
+    const st = await api.audit.serial();
+    const prefix = h('input', { type: 'text', autocomplete: 'off', value: st.prefix, 'aria-label': 'Prefix', data: { field: '1' } });
+    prefix.addEventListener('input', () => { prefix.value = prefix.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10); refresh(); });
+    const yearMode = h('select', { 'aria-label': 'Year in the number', data: { field: '1' } },
+      h('option', { value: 'fy' }, 'Yes: financial year, restarts at 1 every 1 April'), h('option', { value: 'none' }, 'No: one running series, never restarts'));
+    yearMode.value = st.yearMode; yearMode.addEventListener('change', refresh);
+    const digits = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(st.digits), 'aria-label': 'Digits', data: { field: '1' } });
+    digits.addEventListener('input', () => { digits.value = F.digitsOnly(digits.value).slice(0, 1); refresh(); });
+    const next = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(st.next), 'aria-label': 'Next number', data: { field: '1' } });
+    next.addEventListener('input', () => { next.value = F.digitsOnly(next.value).slice(0, 8); refresh(); });
+    const preview = h('b', {}, st.preview);
+    function refresh() {
+      const n = String(Number(next.value || 0)).padStart(Number(digits.value || 4), '0');
+      preview.textContent = [prefix.value || null, yearMode.value === 'fy' ? st.year : null, n].filter(Boolean).join('/');
+    }
+    const error = h('div', { class: 'error', role: 'alert' });
+    async function save() {
+      error.textContent = '';
+      try { const r = await api.audit.saveSerial({ prefix: prefix.value, yearMode: yearMode.value, digits: Number(digits.value), next: Number(next.value) }); A.toast(`Saved. Next voucher: ${r.preview}`); reopen('serial', 'content'); }
+      catch (e) { error.textContent = e.message; }
+    }
+    done(h('div', { class: 'block panel', style: 'max-width:720px' },
+      h('p', { class: 'lede', style: 'margin-bottom:12px' }, 'Every voucher gets the next number when it is saved. A number is never given twice, and a cancelled voucher keeps its number. The next number can be moved forward, never back. Every change is kept in the audit log.'),
+      h('label', { class: 'field' }, h('span', {}, 'Prefix (letters, digits, dash; may be empty)'), prefix),
+      h('label', { class: 'field' }, h('span', {}, `Financial year in the number (now ${st.year})`), yearMode),
+      h('label', { class: 'field' }, h('span', {}, 'Digits in the running number (3 to 8)'), digits),
+      h('label', { class: 'field' }, h('span', {}, 'Next number'), next),
+      h('div', { class: 'figures' }, h('div', {}, h('span', {}, 'Next voucher will be'), preview)), error,
+      h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: save } }, 'Save'))),
+    ['Enter next', 'Enter on the last: save'], { screen: { onSubmit: save } });
   }
 
   async function denoms(done, reopen) {
