@@ -187,10 +187,11 @@ class LedgerService {
       } else if (source === 'other' && !remark) {
         throw new UserError('Add a remark to say what this cash is.');
       }
+      e.serial = this._takeSerial(day, 'receipt');
       const entryId = this.repo.insertEntry(e);
       this.repo.insertPieces(entryId, p);
       this.repo.audit({ userId: s.userId, action: 'entry_save', table: 'entries', rowId: entryId, after: { ...e, pieces: p } });
-      return { id: entryId, amount };
+      return { id: entryId, amount, serial: e.serial };
     });
   }
 

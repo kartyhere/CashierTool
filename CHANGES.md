@@ -1,5 +1,10 @@
 # Cash Desk changes
 
+## 0.19.0 — Receipt numbers
+- **A receipt series, next to the voucher series.** Every Cash in and every cash collected from a person in Settle gets the next receipt number, e.g. RC/26-27/0001. Paying a person in Settle is not a receipt and gets no number. Vouchers keep their own series (CD/26-27/…).
+- **Settings → Numbering (Alt+6)** has both series side by side: prefix, financial year in the number (restarts every 1 April) or one running series, digits, next number (forward only). The two prefixes must differ, so a number can never belong to both. Every change is in the audit log.
+- Receipt numbers show in the Cash in and Settle messages, in Entries, in the Cash book (No. column), in cancelled entries and in the number-gap check. A cancelled receipt keeps its number.
+
 ## 0.18.0 — Cash book, entry by entry
 - **Cash book on the menu (B).** Pick one day or a range of days (From / To). For each day: the opening balance, then every entry in the order it was made (time, voucher number, type, who or what it was for, who entered it, receipt, payment) with the cash balance after it, start counts ("Drawer counted ₹…"), differences found outside Cash Desk, and the closing balance with whether the day was closed. Receipts and payments are totalled per day; several days add a period summary.
 - Alt+← / Alt+→ move a day, Alt+T today, Alt+M this month. Alt+P saves a PDF and Alt+X an Excel file for the auditors. An auditor can open it too.

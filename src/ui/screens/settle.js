@@ -29,7 +29,7 @@
         if (remark.value.trim()) lines.push(['Remark', remark.value.trim()]);
         if (!await A.confirmDialog({ title: 'Save this settlement?', lines, yesLabel: 'Save' })) return;
         const r = await api.settle.save({ personId, direction: dir.value, pieces: grid.pieces(), remark: remark.value });
-        A.toast(`${dir.value === 'pay' ? 'Paid' : 'Collected'} ${F.inr(r.amount)}: ${r.personName} now ${balanceText(r.newBalance)}`);
+        A.toast(`${dir.value === 'pay' ? 'Paid' : 'Collected'} ${F.inr(r.amount)}${r.serial ? ` (receipt ${r.serial})` : ''}: ${r.personName} now ${balanceText(r.newBalance)}`);
         window.CashDeskScreens.peopleAt.open(personId);
       } catch (e) { error.textContent = e.message; } finally { busy = false; }
     }

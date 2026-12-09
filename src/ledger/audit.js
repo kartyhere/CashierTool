@@ -33,47 +33,58 @@ function install(LedgerService) {
   };
   P._monthClosedFor = function (day) { return this.repo.monthIsClosed(day.slice(0, 7)); };
 
-  // ---- serial numbers ----
-  P.serialSettings = function () {
-    const digits = Number(this.repo.getSetting('serial_digits', '4'));
+  // ---- serial numbers: two series, vouchers (CD/26-27/0001) and receipts (RC/26-27/0001) ----
+  // Each has its own prefix, year choice, digits and next number. The two prefixes must differ, so numbers never collide.
+  const SERIES = {
+    voucher: { keys: ['serial_prefix', 'serial_year', 'serial_digits'], next: 'serial_next', prefix: 'CD', word: 'voucher' },
+    receipt: { keys: ['receipt_prefix', 'receipt_year', 'receipt_digits'], next: 'receipt_next', prefix: 'RC', word: 'receipt' },
+  };
+  const seriesOf = (name) => { const s0 = SERIES[name || 'voucher']; if (!s0) throw new UserError('Choose vouchers or receipts.'); return s0; };
+  P.serialSettings = function (series = 'voucher') {
+    const S = seriesOf(series);
+    const digits = Number(this.repo.getSetting(S.keys[2], '4'));
     return {
-      prefix: this.repo.getSetting('serial_prefix', 'CD'),
-      yearMode: this.repo.getSetting('serial_year', 'fy') === 'none' ? 'none' : 'fy',
+      prefix: this.repo.getSetting(S.keys[0], S.prefix),
+      yearMode: this.repo.getSetting(S.keys[1], 'fy') === 'none' ? 'none' : 'fy',
       digits: Number.isInteger(digits) && digits >= 3 && digits <= 8 ? digits : 4,
     };
   };
-  const scopeKey = (cfg, day) => `serial_next:${cfg.yearMode === 'fy' ? fyOf(day).label : 'all'}`;
-  P._nextSerialNumber = function (cfg, day) {
-    const n = Number(this.repo.getSetting(scopeKey(cfg, day), '1'));
+  const scopeKey = (series, cfg, day) => `${seriesOf(series).next}:${cfg.yearMode === 'fy' ? fyOf(day).label : 'all'}`;
+  P._nextSerialNumber = function (cfg, day, series = 'voucher') {
+    const n = Number(this.repo.getSetting(scopeKey(series, cfg, day), '1'));
     return Number.isInteger(n) && n >= 1 ? n : 1;
   };
-  // Called inside the voucher's transaction: the number is taken and the counter moves on together, or neither happens.
-  P._takeSerial = function (day) {
-    const cfg = this.serialSettings();
-    let n = this._nextSerialNumber(cfg, day);
+  // Called inside the entry's transaction: the number is taken and the counter moves on together, or neither happens.
+  P._takeSerial = function (day, series = 'voucher') {
+    const cfg = this.serialSettings(series);
+    let n = this._nextSerialNumber(cfg, day, series);
     let serial = serialText(cfg, day, n);
     while (this.repo.serialTaken(serial)) { n += 1; serial = serialText(cfg, day, n); }
-    this.repo.setSetting(scopeKey(cfg, day), String(n + 1));
+    this.repo.setSetting(scopeKey(series, cfg, day), String(n + 1));
     return serial;
   };
-  P.serialGet = function () {
+  P.serialGet = function (input = {}) {
     this.auth.requireSession();
-    const cfg = this.serialSettings(); const day = this.today();
-    const next = this._nextSerialNumber(cfg, day);
-    return { ...cfg, next, preview: serialText(cfg, day, next), year: fyOf(day).label };
+    const series = (input && input.series) || 'voucher';
+    const cfg = this.serialSettings(series); const day = this.today();
+    const next = this._nextSerialNumber(cfg, day, series);
+    return { series, ...cfg, next, preview: serialText(cfg, day, next), year: fyOf(day).label };
   };
   P.serialSave = function (input) {
     const s = this.auth.requireRole('admin');
     if (!input || typeof input !== 'object') throw new UserError('Nothing to save.');
+    const series = input.series || 'voucher'; const S = seriesOf(series);
+    const other = series === 'voucher' ? 'receipt' : 'voucher';
     const prefix = typeof input.prefix === 'string' ? input.prefix.trim().toUpperCase() : '';
     if (prefix.length > 10 || !/^[A-Z0-9-]*$/.test(prefix)) throw new UserError('The prefix may have up to 10 letters, digits or dashes.');
+    if (prefix === this.serialSettings(other).prefix) throw new UserError(`The ${S.word} prefix must differ from the ${seriesOf(other).word} prefix (${prefix || 'empty'}), so the numbers never clash.`);
     if (!['fy', 'none'].includes(input.yearMode)) throw new UserError('Choose whether the year is in the number.');
     if (!Number.isInteger(input.digits) || input.digits < 3 || input.digits > 8) throw new UserError('The number of digits must be from 3 to 8.');
     const cfg = { prefix, yearMode: input.yearMode, digits: input.digits };
     const day = this.today();
     return this.store.transaction(() => {
-      const before = { ...this.serialSettings(), next: this._nextSerialNumber(this.serialSettings(), day) };
-      const current = this._nextSerialNumber(cfg, day);
+      const before = { series, ...this.serialSettings(series), next: this._nextSerialNumber(this.serialSettings(series), day, series) };
+      const current = this._nextSerialNumber(cfg, day, series);
       let next = current;
       if (input.next !== undefined && input.next !== null) {
         if (!Number.isInteger(input.next) || input.next < 1 || input.next > 99999999) throw new UserError('The next number must be a whole number.');
@@ -81,12 +92,12 @@ function install(LedgerService) {
         next = input.next;
       }
       if (String(next).length > cfg.digits) throw new UserError(`The next number ${next} needs more than ${cfg.digits} digits.`);
-      this.repo.setSetting('serial_prefix', cfg.prefix);
-      this.repo.setSetting('serial_year', cfg.yearMode);
-      this.repo.setSetting('serial_digits', String(cfg.digits));
-      this.repo.setSetting(scopeKey(cfg, day), String(next));
-      this.repo.audit({ userId: s.userId, action: 'serial_settings', table: 'settings', before, after: { ...cfg, next } });
-      return { ...cfg, next, preview: serialText(cfg, day, next) };
+      this.repo.setSetting(S.keys[0], cfg.prefix);
+      this.repo.setSetting(S.keys[1], cfg.yearMode);
+      this.repo.setSetting(S.keys[2], String(cfg.digits));
+      this.repo.setSetting(scopeKey(series, cfg, day), String(next));
+      this.repo.audit({ userId: s.userId, action: 'serial_settings', table: 'settings', before, after: { series, ...cfg, next } });
+      return { series, ...cfg, next, preview: serialText(cfg, day, next) };
     });
   };
   // Numbers missing between the first and last of each series (a skip happens only when an admin moves the next number forward).

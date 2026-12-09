@@ -1,11 +1,11 @@
 'use strict';
-// Settings (admin; an auditor may look): General, Lists, Users, Denominations, Backup, Voucher numbers. Alt+Left / Alt+Right (or Alt+1 to 6) switch tab.
+// Settings (admin; an auditor may look): General, Lists, Users, Denominations, Backup, Numbering (vouchers and receipts). Alt+Left / Alt+Right (or Alt+1 to 6) switch tab.
 (function () {
   const A = window.CashDeskApp;
   const { h, api, F, Keys } = A;
   const { page } = window.CashDeskShared;
 
-  const TABS = [['general', 'General'], ['lists', 'Lists'], ['users', 'Users'], ['denoms', 'Notes and coins'], ['backup', 'Backup'], ['serial', 'Voucher numbers']];
+  const TABS = [['general', 'General'], ['lists', 'Lists'], ['users', 'Users'], ['denoms', 'Notes and coins'], ['backup', 'Backup'], ['serial', 'Numbering']];
   const ROLE = { admin: 'Admin', cashier: 'Cashier', auditor: 'Auditor (view only)' };
   const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
   const kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -97,36 +97,50 @@
     ['↑ ↓ choose', 'A add', 'P new password', 'R role: admin → cashier → auditor', 'E may edit entries', 'Space on / off'], { menu: true, hotkeys: { e: edit, E: edit, a: () => { add(); return true; }, A: () => { add(); return true; }, p: () => { reset(); return true; }, P: () => { reset(); return true; }, r: role, R: role, ' ': toggle, Space: toggle } });
   }
 
-  // Voucher serial numbers: prefix / financial year / running number. The next number can only move forward.
+  // Serial numbers, two series: vouchers and receipts (Cash in, and money collected in Settle). Each: prefix / financial
+  // year / running number. The next number can only move forward; the two prefixes must differ.
   async function serial(done, reopen) {
-    const st = await api.audit.serial();
-    const prefix = h('input', { type: 'text', autocomplete: 'off', value: st.prefix, 'aria-label': 'Prefix', data: { field: '1' } });
-    prefix.addEventListener('input', () => { prefix.value = prefix.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10); refresh(); });
-    const yearMode = h('select', { 'aria-label': 'Year in the number', data: { field: '1' } },
-      h('option', { value: 'fy' }, 'Yes: financial year, restarts at 1 every 1 April'), h('option', { value: 'none' }, 'No: one running series, never restarts'));
-    yearMode.value = st.yearMode; yearMode.addEventListener('change', refresh);
-    const digits = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(st.digits), 'aria-label': 'Digits', data: { field: '1' } });
-    digits.addEventListener('input', () => { digits.value = F.digitsOnly(digits.value).slice(0, 1); refresh(); });
-    const next = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(st.next), 'aria-label': 'Next number', data: { field: '1' } });
-    next.addEventListener('input', () => { next.value = F.digitsOnly(next.value).slice(0, 8); refresh(); });
-    const preview = h('b', {}, st.preview);
-    function refresh() {
-      const n = String(Number(next.value || 0)).padStart(Number(digits.value || 4), '0');
-      preview.textContent = [prefix.value || null, yearMode.value === 'fy' ? st.year : null, n].filter(Boolean).join('/');
-    }
+    const [vs, rs] = await Promise.all([api.audit.serial('voucher'), api.audit.serial('receipt')]);
     const error = h('div', { class: 'error', role: 'alert' });
+    function form(st, title, word) {
+      const prefix = h('input', { type: 'text', autocomplete: 'off', value: st.prefix, 'aria-label': `${title} prefix`, data: { field: '1' } });
+      const yearMode = h('select', { 'aria-label': `${title}: year in the number`, data: { field: '1' } },
+        h('option', { value: 'fy' }, 'Yes: financial year, restarts at 1 every 1 April'), h('option', { value: 'none' }, 'No: one running series, never restarts'));
+      yearMode.value = st.yearMode;
+      const digits = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(st.digits), 'aria-label': `${title} digits`, data: { field: '1' } });
+      const next = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(st.next), 'aria-label': `${title} next number`, data: { field: '1' } });
+      const preview = h('b', {}, st.preview);
+      const refresh = () => {
+        const n = String(Number(next.value || 0)).padStart(Number(digits.value || 4), '0');
+        preview.textContent = [prefix.value || null, yearMode.value === 'fy' ? st.year : null, n].filter(Boolean).join('/');
+      };
+      prefix.addEventListener('input', () => { prefix.value = prefix.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10); refresh(); });
+      yearMode.addEventListener('change', refresh);
+      digits.addEventListener('input', () => { digits.value = F.digitsOnly(digits.value).slice(0, 1); refresh(); });
+      next.addEventListener('input', () => { next.value = F.digitsOnly(next.value).slice(0, 8); refresh(); });
+      const values = () => ({ series: st.series, prefix: prefix.value, yearMode: yearMode.value, digits: Number(digits.value), next: Number(next.value) });
+      const node = h('div', { class: 'block panel' }, h('h3', {}, title),
+        h('label', { class: 'field' }, h('span', {}, 'Prefix (letters, digits, dash; may be empty)'), prefix),
+        h('label', { class: 'field' }, h('span', {}, `Financial year in the number (now ${st.year})`), yearMode),
+        h('label', { class: 'field' }, h('span', {}, 'Digits in the running number (3 to 8)'), digits),
+        h('label', { class: 'field' }, h('span', {}, 'Next number'), next),
+        h('div', { class: 'figures' }, h('div', {}, h('span', {}, `Next ${word} will be`), preview)));
+      return { node, values, changed: () => JSON.stringify(values()) !== JSON.stringify({ series: st.series, prefix: st.prefix, yearMode: st.yearMode, digits: st.digits, next: st.next }) };
+    }
+    const v = form(vs, 'Vouchers', 'voucher');
+    const r = form(rs, 'Receipts (Cash in, and cash collected in Settle)', 'receipt');
     async function save() {
       error.textContent = '';
-      try { const r = await api.audit.saveSerial({ prefix: prefix.value, yearMode: yearMode.value, digits: Number(digits.value), next: Number(next.value) }); A.toast(`Saved. Next voucher: ${r.preview}`); reopen('serial', 'content'); }
-      catch (e) { error.textContent = e.message; }
+      try {
+        const done2 = [];
+        for (const f of [v, r]) if (f.changed()) done2.push(await api.audit.saveSerial(f.values()));
+        A.toast(done2.length ? `Saved. Next: ${done2.map((x) => x.preview).join(', ')}` : 'Nothing changed');
+        reopen('serial', 'content');
+      } catch (e) { error.textContent = e.message; }
     }
-    done(h('div', { class: 'block panel', style: 'max-width:720px' },
-      h('p', { class: 'lede', style: 'margin-bottom:12px' }, 'Every voucher gets the next number when it is saved. A number is never given twice, and a cancelled voucher keeps its number. The next number can be moved forward, never back. Every change is kept in the audit log.'),
-      h('label', { class: 'field' }, h('span', {}, 'Prefix (letters, digits, dash; may be empty)'), prefix),
-      h('label', { class: 'field' }, h('span', {}, `Financial year in the number (now ${st.year})`), yearMode),
-      h('label', { class: 'field' }, h('span', {}, 'Digits in the running number (3 to 8)'), digits),
-      h('label', { class: 'field' }, h('span', {}, 'Next number'), next),
-      h('div', { class: 'figures' }, h('div', {}, h('span', {}, 'Next voucher will be'), preview)), error,
+    done(h('div', {},
+      h('p', { class: 'lede', style: 'margin-bottom:12px;max-width:900px' }, 'Every voucher and every receipt gets the next number of its own series when it is saved. A number is never given twice, and a cancelled entry keeps its number. The next number can be moved forward, never back. Every change is kept in the audit log.'),
+      h('div', { class: 'cols' }, v.node, r.node), error,
       h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: save } }, 'Save'))),
     ['Enter next', 'Enter on the last: save'], { screen: { onSubmit: save } });
   }

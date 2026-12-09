@@ -29,10 +29,10 @@
     }
     if (e.type === 'bank_deposit') return [e.bank, e.reference && `Ref ${e.reference}`, e.remark].filter(Boolean).join(' · ');
     if (e.type === 'exchange') return ['Exchange', e.remark].filter(Boolean).join(' · ');
-    if (e.type === 'settle') return [e.person, e.cashDelta < 0 ? 'Paid' : 'Collected', e.remark].filter(Boolean).join(' · ');
+    if (e.type === 'settle') return [e.serial, e.person, e.cashDelta < 0 ? 'Paid' : 'Collected', e.remark].filter(Boolean).join(' · ');
     if (e.type === 'cash_in') {
       const where = e.branch || e.department || e.bank || '';
-      return [SOURCES[e.source] || '', where, e.partyName, e.remark].filter(Boolean).join(' · ');
+      return [e.serial, SOURCES[e.source] || '', where, e.partyName, e.remark].filter(Boolean).join(' · ');
     }
     return e.remark || '';
   }

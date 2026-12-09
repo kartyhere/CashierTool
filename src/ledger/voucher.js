@@ -243,10 +243,12 @@ function install(LedgerService) {
         net[d] = sign * q;
         if ((counts[d] || 0) + net[d] < 0) throw new UserError(`The drawer has only ${counts[d] || 0} of ${BY_ID[d].label}.`, 'DRAWER_NEGATIVE');
       }
-      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: sign * amount, balanceDelta: sign * amount, remark });
+      // money collected from a person is a cash receipt: it gets the next receipt number
+      const serial = sign > 0 ? this._takeSerial(day, 'receipt') : null;
+      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: sign * amount, balanceDelta: sign * amount, remark, serial });
       this.repo.insertPieces(entryId, net);
       this.repo.audit({ userId: s.userId, action: 'entry_save', table: 'entries', rowId: entryId, after: { type: 'settle', person: person.name, direction: input.direction, amount, pieces } });
-      return { id: entryId, amount, newBalance: Number(person.balance) + sign * amount, personName: person.name };
+      return { id: entryId, serial, amount, newBalance: Number(person.balance) + sign * amount, personName: person.name };
     });
   };
 

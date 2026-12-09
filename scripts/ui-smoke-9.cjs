@@ -40,8 +40,8 @@ const focusedText = (page) => page.evaluate(() => (document.activeElement.textCo
   assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true, 'focus is on the tab bar');
   assert.match(await focusedText(page), /General/);
   await shot(page, 'g2-settings-tabs');
-  // Left wraps to Voucher numbers, then Backup (a page with a list), still on the tab bar; Left again: Notes and coins
-  await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Voucher numbers/.test(document.querySelector('.tabs button.on').textContent));
+  // Left wraps to Numbering, then Backup (a page with a list), still on the tab bar; Left again: Notes and coins
+  await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Numbering/.test(document.querySelector('.tabs button.on').textContent));
   await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Backup/.test(document.querySelector('.tabs button.on').textContent));
   assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true);
   await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Notes and coins/.test(document.querySelector('.tabs button.on').textContent));

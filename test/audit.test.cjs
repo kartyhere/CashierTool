@@ -174,3 +174,22 @@ test('upgrade from version 5: users, entries and audit lines are kept, the old l
   assert.equal(list.length, 1); assert.equal(list[0].legacy, true); assert.equal(list[0].cancelledBy, 'karthik');
   assert.equal(ledger.entryDetail({ id: 1 }).status, 'deleted before audit');
 });
+
+test('receipts have their own series: cash in and cash collected in Settle; payments in Settle get none', async () => {
+  const a = await ready();
+  const ravi = a.person('Ravi');
+  const c1 = a.ledger.saveCashIn({ source: 'customer', pieces: { N100: 2 } });
+  assert.equal(c1.serial, 'RC/26-27/0001');
+  assert.equal(a.pay(ravi, 100, { N100: 1 }).serial, 'CD/26-27/0001', 'vouchers keep their own series');
+  const col = a.ledger.saveSettle({ personId: ravi, direction: 'collect', pieces: { N50: 1 } });
+  assert.equal(col.serial, 'RC/26-27/0002');
+  const payOut = a.ledger.saveSettle({ personId: ravi, direction: 'pay', pieces: { N50: 1 } });
+  assert.equal(payOut.serial, null);
+  assert.throws(() => a.ledger.serialSave({ series: 'receipt', prefix: 'CD', yearMode: 'fy', digits: 4 }), /must differ/);
+  a.ledger.serialSave({ series: 'receipt', prefix: 'REC', yearMode: 'none', digits: 5, next: 101 });
+  assert.equal(a.ledger.saveCashIn({ source: 'customer', pieces: { N100: 1 } }).serial, 'REC/00101');
+  assert.equal(a.ledger.serialGet({ series: 'voucher' }).preview, 'CD/26-27/0002');
+  const day = a.ledger.today();
+  const rows = a.ledger.runReport({ report: 'cashledger', from: day, to: day }).sections[0].rows;
+  assert.ok(rows.some((r) => r.no === 'RC/26-27/0001' && r.receipt === 200));
+});

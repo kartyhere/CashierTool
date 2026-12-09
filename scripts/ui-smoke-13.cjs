@@ -79,6 +79,8 @@ const api = (page, fn, arg) => page.evaluate(fn, arg);
   // Settings → Voucher numbers
   await page.keyboard.press('s'); await page.waitForSelector('text=Settings ·');
   await page.keyboard.press('Alt+6'); await page.waitForSelector('text=Next voucher will be');
+  assert.match(await page.textContent('.page'), /Next receipt will be/);
+  assert.match(await page.textContent('.page'), /RC\/\d\d-\d\d\/0001/);
   assert.match(await page.textContent('.page'), /0003/);
   await shot(page, 'a6-serial-settings');
   await page.keyboard.press('Escape'); await page.waitForSelector('.menu');

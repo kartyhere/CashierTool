@@ -92,7 +92,7 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('stint.status', 'unlocked', () => ledger.stintStatus());
   handle('stint.start', 'unlocked', (p) => ledger.stintStart(p));
   handle('stint.end', 'unlocked', (p) => ledger.stintEnd(p));
-  handle('serial.get', 'unlocked', () => ledger.serialGet());
+  handle('serial.get', 'unlocked', (p) => ledger.serialGet(p));
   handle('serial.save', 'unlocked', (p) => ledger.serialSave(p));
   handle('serial.gaps', 'unlocked', () => ledger.serialGaps());
   handle('entry.editVoucher', 'unlocked', (p) => ledger.editVoucherSplit(p));
