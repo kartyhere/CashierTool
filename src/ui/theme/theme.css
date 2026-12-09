@@ -37,7 +37,8 @@ h1, h2, h3 { font-family: 'Archivo', 'Inter', sans-serif; font-weight: 560; lett
 button { cursor: pointer; background: transparent; color: var(--text); border: 1px solid var(--line-strong); padding: 10px 16px; font-size: 12px; font-weight: 500; }
 button:hover:not(:disabled), button:focus-visible { background: var(--fill); color: var(--ink); outline: none; }
 button.primary { background: var(--fill); color: var(--ink); border-color: var(--fill); }
-button.primary:hover:not(:disabled), button.primary:focus-visible { background: var(--bg); color: var(--text); }
+button.primary:hover:not(:disabled) { background: var(--fill); color: var(--ink); }
+button.primary:focus-visible { background: var(--fill); color: var(--ink); outline: 2px solid var(--brand); outline-offset: 2px; }
 button:disabled { cursor: not-allowed; color: var(--muted); border-color: var(--line); }
 button.icon { padding: 8px; display: inline-flex; }
 button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
@@ -199,3 +200,10 @@ table.register td:nth-child(6), table.register td:nth-child(11) { white-space: n
 .tabs.subtabs { margin-bottom: 0; }
 /* the tab under the cursor (not yet opened) is outlined; the open one stays filled */
 .tabs button:focus { outline: 2px solid var(--brand); outline-offset: -2px; }
+
+/* Confirmation boxes: only the button under the cursor is filled (and ringed); the other is an outline.
+   Before, the main button was filled when NOT chosen and the other filled when chosen, so both could look alike. */
+.dialog .row button, .dialog .row button.primary { background: transparent; color: var(--text); border-color: var(--line-strong); }
+.dialog .row button:focus, .dialog .row button.primary:focus { background: var(--fill); color: var(--ink); border-color: var(--fill); outline: 2px solid var(--brand); outline-offset: 2px; }
+.dialog .row button:hover:not(:focus):not(:disabled) { background: transparent; color: var(--text); border-color: var(--text); }
+.dialog .keys { margin-top: 10px; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }

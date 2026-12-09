@@ -146,12 +146,13 @@
   // Yes / No box. lines: [[label, value], ...] shown under the title. Y or Enter on Yes, N or Esc to cancel.
   function confirmDialog({ title, text, lines = [], yesLabel = 'Yes' }) {
     return new Promise((resolve) => {
-      const yes = h('button', { class: 'primary', type: 'button' }, yesLabel);
-      const no = h('button', { type: 'button' }, 'No');
+      const yes = h('button', { class: 'primary', type: 'button' }, `${yesLabel} (Y)`);
+      const no = h('button', { type: 'button' }, 'No (N)');
       const overlay = h('div', { class: 'overlay dim' }, h('div', { class: 'block dialog' },
         h('h2', {}, title), text ? h('p', {}, text) : null,
         lines.length ? h('div', { class: 'lines' }, lines.map(([k, v]) => h('div', {}, h('span', {}, k), h('span', {}, v)))) : null,
-        h('div', { class: 'row card' }, yes, no)));
+        h('div', { class: 'row card' }, yes, no),
+        h('div', { class: 'keys' }, `Y ${yesLabel.toLowerCase()} · N or Esc no · ← → choose · Enter the highlighted one`)));
       const previous = document.activeElement;
       let done = false;
       function finish(answer) {

@@ -1,5 +1,11 @@
 # Cash Desk changes
 
+## 0.21.1 — Confirmation boxes: you can see which answer is chosen
+- **Fixed:** in confirmation boxes ("Leave this voucher?" and all the others), the main button was filled when it was NOT chosen, and the other one was filled when it WAS chosen. After pressing → both looked the same, so you could not tell what Enter would do.
+- Now only the chosen button is filled, with a blue ring. The other is an outline, and the mouse hovering over a button no longer fills it.
+- The buttons show their keys, e.g. "Leave (Y)" and "No (N)", and a line under them reads: Y leave · N or Esc no · ← → choose · Enter the highlighted one.
+- The main button anywhere in the app (Save, Show…) now keeps its fill when chosen and gets the blue ring, instead of turning dark.
+
 ## 0.21.0 — One number per voucher, cash brought on every card, balance correction, Tally pop-up off
 - **One payment voucher number for each voucher.** When a person brings several vouchers and they are paid out together, each voucher gets its own number (3 vouchers → CD/26-27/0001, 0002, 0003). Entries and the Cash book show them as CD/26-27/0001–0003. The Number register lists one row per number, with the cash paid shown once on the first row ("Voucher 2 of 3 paid together…"). Vouchers saved before 0.21 keep the single number they were given.
 - **Cash brought is added to every payout card,** not only the exact one. So you can keep a small balance and still take cash. Example: vouchers 732, keep 2, he hands over 300 → the first card is ₹1,030 (₹730 + ₹300 brought, ₹300 comes back, then you owe ₹2). The suggested card stays first. A typed amount (O) also adds the cash brought. The exact card is now tagged "Exact".
