@@ -30,7 +30,7 @@ const sec = (r, i = 0) => r.sections[i];
 
 test('list and validation', async () => {
   const { a } = await seeded();
-  assert.equal(a.ledger.reportList().length, 9);
+  assert.equal(a.ledger.reportList().length, 10);
   assert.throws(() => a.ledger.runReport({ report: 'nope', from: '2026-11-17', to: '2026-11-17' }), /Choose a report/);
   assert.throws(() => run(a, 'cashbook', { from: '2026-11-18' }), /after/);
   assert.throws(() => a.ledger.runReport({ report: 'cashbook', from: 'x', to: 'y' }), /valid dates/);

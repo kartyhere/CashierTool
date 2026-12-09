@@ -18,6 +18,7 @@ All screenshots below use dummy data (invented names and amounts).
 - **Day close (C):** count the drawer, compare with the books and Tally, close. A difference becomes an adjustment so the next day opens on the real count. An admin can reopen a day with a reason.
 - **Reports (R):** cash book, denomination report, day entries, voucher register, payments by person, expense summary, receipts by source, bank deposits, person balances. Each as PDF or Excel.
 - **Service payment (F):** load the party codes Excel once, then each month's Excel file. Shows what to pay each bank account (Taxable, TDS 2% rounded up, To pay), lists every row that could not be placed, flags the dealer's remarks, matches the bank's UTR file (UTR per bank account, returned payments first), searches an invoice number (or party) and copies its UTR with Enter, and exports Excel / PDF.
+- **Cash book (B):** one day or several: every entry in order with the cash balance after it, opening to closing; PDF and Excel for the auditors.
 - **Audit (A):** nothing is ever deleted. Cancelled entries (a short list, Enter for every detail), voucher versions compared side by side, the audit log with a chain check and Excel / PDF export, month close (a closed month never reopens) and gaps in voucher numbers.
 - **Settings (S, admin; an auditor may look):** limits and times, users (admin, cashier, auditor), hide notes and coins, lists, backups, voucher number format.
 
@@ -46,7 +47,7 @@ Each time you take over the desk, a pop-up asks you to count the drawer by note 
 |---|---|
 | Enter / Backspace on an empty box | next field / previous field |
 | Esc | back (or cancel a box) |
-| Letters on the Gateway | jump to that item (V, I, D, X, T, E, P, C, R, A, F, S) |
+| Letters on the Gateway | jump to that item (V, I, D, X, T, E, B, P, C, R, A, F, S) |
 | In Entries: Enter, H, Delete | full details, compare versions, cancel (never delete) |
 | F5, F6, F4 | voucher, cash in, bank deposit |
 | Ctrl+T, Ctrl+L | Tally check, lock |
@@ -62,7 +63,7 @@ Each time you take over the desk, a pop-up asks you to count the drawer by note 
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (138).
+- `npm test` runs the tests (139).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
 - `scripts/ui-smoke*.cjs` drive the real app with Playwright; `scripts/demo-shots.cjs` makes the screenshots above.

@@ -21,7 +21,7 @@ const focusedText = (page) => page.evaluate(() => (document.activeElement.textCo
 
   // one column: every tile has the same left edge, each below the last
   const boxes = await page.$$eval('.menu button', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
-  assert.equal(boxes.length, 12);
+  assert.equal(boxes.length, 13);
   assert.equal(new Set(boxes.map((b) => b.x)).size, 1, 'all tiles share one left edge');
   assert.ok(boxes.every((b, i) => i === 0 || b.y > boxes[i - 1].y), 'each tile is below the one before');
   assert.match(await focusedText(page), /VOUCHER|Voucher/i);

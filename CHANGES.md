@@ -1,5 +1,10 @@
 # Cash Desk changes
 
+## 0.18.0 — Cash book, entry by entry
+- **Cash book on the menu (B).** Pick one day or a range of days (From / To). For each day: the opening balance, then every entry in the order it was made (time, voucher number, type, who or what it was for, who entered it, receipt, payment) with the cash balance after it, start counts ("Drawer counted ₹…"), differences found outside Cash Desk, and the closing balance with whether the day was closed. Receipts and payments are totalled per day; several days add a period summary.
+- Alt+← / Alt+→ move a day, Alt+T today, Alt+M this month. Alt+P saves a PDF and Alt+X an Excel file for the auditors. An auditor can open it too.
+- The same report is in Reports as "Cash book, entry by entry"; the old day-totals cash book is still there as "Cash book (day totals)".
+
 ## 0.17.0 — Start count: full day or half day
 The regular cashier also pays and receives cash outside Cash Desk, so the drawer can no longer be expected to follow on from the last closing.
 - **Start count pop-up.** Each time you take over the desk, the app asks you to count the drawer by note and coin.
