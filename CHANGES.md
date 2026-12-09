@@ -1,5 +1,10 @@
 # Cash Desk changes
 
+## 0.20.1 — Settings: nothing opens by itself
+- **Fixed:** in Settings, ← and → on the tab bar opened each section as the cursor passed it. Passing over Lists threw you into a separate Lists screen with no keyboard way back to the other sections.
+- Now ← → only **move** the cursor (outlined) along the tab bar. **Enter** opens the section under the cursor. Enter on the open section, or ↓, goes into it. **Alt+↑** comes back to the tab bar from anywhere. Alt+1 to 6 still open a section directly.
+- **Lists is now a normal Settings section**, with the tab bar above it. Its own tabs (Departments, Branches, Expense types, Bank accounts) work the same way: ← → move, Enter opens, ↓ goes to the rows, Alt+↓ goes back to the list tabs.
+
 ## 0.20.0 — Contra series per bank, and the Number register
 - **Contra entries are numbered, one series per own bank account.** Cash deposited into a bank and cash withdrawn from it get the next number of that bank's series (CT1/26-27/0001 for bank 1 until you set a prefix such as HDFC). A bank withdrawal is now a contra entry, not a cash receipt.
 - **Series now:** payment vouchers (CD), cash receipts (RC: Cash in, and cash collected in Settle) and one contra series per bank account. Settings → Numbering (Alt+6) has a panel for each one. Every series needs its own prefix.

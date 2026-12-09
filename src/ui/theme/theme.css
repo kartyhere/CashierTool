@@ -196,3 +196,6 @@ th.sorted::after { content: attr(data-arrow); margin-left: 4px; }
 table.register td { white-space: nowrap; }
 table.register td:nth-child(6), table.register td:nth-child(11) { white-space: normal; min-width: 160px; }
 .table-wrap { max-width: calc(100vw - 100px); }
+.tabs.subtabs { margin-bottom: 0; }
+/* the tab under the cursor (not yet opened) is outlined; the open one stays filled */
+.tabs button:focus { outline: 2px solid var(--brand); outline-offset: -2px; }

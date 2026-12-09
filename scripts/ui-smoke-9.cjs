@@ -40,14 +40,42 @@ const focusedText = (page) => page.evaluate(() => (document.activeElement.textCo
   assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true, 'focus is on the tab bar');
   assert.match(await focusedText(page), /General/);
   await shot(page, 'g2-settings-tabs');
-  // Left wraps to Numbering, then Backup (a page with a list), still on the tab bar; Left again: Notes and coins
-  await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Numbering/.test(document.querySelector('.tabs button.on').textContent));
-  await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Backup/.test(document.querySelector('.tabs button.on').textContent));
-  assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true);
-  await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => /Notes and coins/.test(document.querySelector('.tabs button.on').textContent));
+  // ← → only MOVE the cursor on the tab bar: nothing opens until Enter
+  const onTab = () => page.evaluate(() => document.querySelector('.tabs button.on').textContent);
+  const focusedTab = () => page.evaluate(() => document.activeElement.closest('.tabs') ? document.activeElement.textContent : null);
+  await page.keyboard.press('ArrowRight');
+  assert.match(await focusedTab(), /Lists/); assert.match(await onTab(), /General/, 'Lists is not opened by the arrow');
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  assert.match(await focusedTab(), /Notes and coins/); assert.match(await onTab(), /General/);
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+  assert.match(await focusedTab(), /Numbering/, 'Left wraps');
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');   // wraps to General, then Lists
+  // Enter opens Lists, still inside Settings, cursor still on the tab bar
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Lists/.test(document.querySelector('.tabs button.on').textContent));
+  assert.match(await focusedTab(), /Lists/);
+  assert.match(await page.textContent('.page'), /Departments/);
+  // ↓ goes to the list tabs; → moves to Branches without opening it; Enter opens it; ↓ the rows
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.closest('.subtabs') !== null), true);
+  await page.keyboard.press('ArrowRight');
+  assert.match(await page.evaluate(() => document.activeElement.textContent), /Branches/);
+  assert.match(await page.evaluate(() => document.querySelector('.subtabs button.on').textContent), /Departments/);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Expense types/.test(document.querySelector('.subtabs button.on').textContent));
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'TR');
+  await shot(page, 'g3-settings-lists');
+  // Alt+↑ back to the main tab bar, then move to Users and open it with Enter: the way out of Lists, keyboard only
+  await page.keyboard.press('Alt+ArrowUp');
+  assert.match(await focusedTab(), /Lists/);
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Users/.test(document.querySelector('.tabs button.on').textContent));
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Notes and coins/.test(document.querySelector('.tabs button.on').textContent));
   await page.keyboard.press('ArrowDown');                    // into the page: first row
   assert.equal(await page.evaluate(() => document.activeElement.tagName), 'TR');
-  await shot(page, 'g3-settings-notes');
   await page.keyboard.press('Alt+ArrowUp');                  // back to the tab bar
   assert.equal(await page.evaluate(() => document.activeElement.closest('.tabs') !== null), true);
   await page.keyboard.press('Alt+1'); await page.waitForSelector('input[data-field]');

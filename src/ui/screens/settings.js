@@ -1,5 +1,7 @@
 'use strict';
-// Settings (admin; an auditor may look): General, Lists, Users, Denominations, Backup, Numbering (vouchers and receipts). Alt+Left / Alt+Right (or Alt+1 to 6) switch tab.
+// Settings (admin; an auditor may look): General, Lists, Users, Notes and coins, Backup, Numbering.
+// The tab bar: ← → only MOVE the cursor between sections; Enter opens the section under the cursor (Enter on the open one, or ↓,
+// goes into it); Alt+↑ comes back to the tab bar from anywhere; Alt+1 to 6 open a section directly. Nothing opens by itself.
 (function () {
   const A = window.CashDeskApp;
   const { h, api, F, Keys } = A;
@@ -12,30 +14,44 @@
 
   // where: 'tabs' puts the cursor on the tab bar (so Left / Right change tab); 'content' puts it in the page itself
   // (used after an action inside a tab, e.g. adding a user).
-  async function open(tabKey = 'general', where = 'tabs') {
-    if (tabKey === 'lists') { window.CashDeskScreens.lists.open(); return; }
+  // A row of tab buttons: ← → move the cursor (wrapping), Enter opens the one under it, Enter on the open one (or ↓) goes in.
+  function tabBar(items, currentKey, onOpen, onEnter) {
+    const bar = h('div', { class: 'tabs', role: 'tablist' }, items.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: k === currentKey ? 'on' : '', 'aria-selected': k === currentKey ? 'true' : 'false', data: { tab: k },
+      on: { click: () => (k === currentKey ? onEnter() : onOpen(k)) } }, label)));
+    bar.addEventListener('keydown', (e) => {
+      const buttons = [...bar.querySelectorAll('button')]; const i = buttons.indexOf(document.activeElement);
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault(); e.stopPropagation();
+        buttons[(i + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length].focus();
+      } else if (e.key === 'Enter') {
+        e.preventDefault(); e.stopPropagation();
+        const k = document.activeElement && document.activeElement.dataset.tab;
+        if (k && k !== currentKey) onOpen(k); else onEnter();
+      } else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); onEnter(); }
+    });
+    return bar;
+  }
+
+  // where: 'tabs' puts the cursor on the tab bar; 'content' puts it in the page itself (used after an action inside a tab).
+  // sub / focusId: for Lists, which list is open and which row to come back to.
+  async function open(tabKey = 'general', where = 'tabs', sub = null, focusId = null) {
     const index = TABS.findIndex(([k]) => k === tabKey);
     const go = (i) => { open(TABS[(i + TABS.length) % TABS.length][0]); return true; };
-    const hotkeys = { 'Alt+ArrowLeft': () => go(index - 1), 'Alt+ArrowRight': () => go(index + 1), 'Alt+ArrowUp': () => { focusTab(); return true; } };
+    const hotkeys = { 'Alt+ArrowUp': () => { focusTab(); return true; } };
     TABS.forEach(([k], i) => { hotkeys[`Alt+${i + 1}`] = () => go(i); });
-    const tabs = h('div', { class: 'tabs' }, TABS.map(([k, label], i) => h('button', { type: 'button', class: k === tabKey ? 'on' : '', on: { click: () => go(i) } }, `${i + 1} ${label}`)));
+    let body = null; let enterFn = null;
+    const tabs = tabBar(TABS.map(([k, label], i) => [k, `${i + 1} ${label}`]), tabKey, (k) => open(k), () => { if (enterFn) enterFn(); else if (body) Keys.focusFirst(body); });
     const focusTab = () => tabs.querySelector('.on').focus();
-    let body = null;
-    // On the tab bar: Left / Right change tab, Down or Enter go into the page.
-    tabs.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1); }
-      else if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); if (body) Keys.focusFirst(body); }
-    });
     const done = (node, hints, extra = {}) => {
-      body = node;
-      A.show(page({ title: `Settings · ${TABS[index][1]}`, hints: [...hints, 'Tabs: ← → switch, ↓ in, Alt+↑ back', 'Esc back'], body: [tabs, node] }));
+      body = node; enterFn = extra.enter || null;
+      A.show(page({ title: `Settings · ${TABS[index][1]}`, hints: [...hints, 'Tabs: ← → move, Enter open, ↓ in, Alt+↑ back', 'Esc back'], body: [tabs, node] }));
       Keys.setScreen({ root: document.querySelector('.screen'), onEsc: () => A.gateway(), hotkeys: { ...hotkeys, ...(extra.hotkeys || {}) }, ...(extra.screen || {}), menu: extra.menu ? { root: document.querySelector('.screen') } : undefined });
-      if (where === 'content') Keys.focusFirst(node); else focusTab();
+      if (extra.focus) extra.focus(); else if (where === 'content') Keys.focusFirst(node); else focusTab();
     };
 
     try {
       if (tabKey === 'general') await general(done);
+      else if (tabKey === 'lists') await window.CashDeskScreens.lists.render({ done, reopen: open, sub, focusId, where, tabBar });
       else if (tabKey === 'users') await users(done, open);
       else if (tabKey === 'denoms') await denoms(done, open);
       else if (tabKey === 'serial') await serial(done, open);

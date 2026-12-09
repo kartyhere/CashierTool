@@ -93,10 +93,13 @@ const text = (page, sel) => page.textContent(sel);
   await page.waitForSelector('.overlay input');
   await page.keyboard.type('Sales'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.body.textContent.includes('Sales'));
+  // Alt+↓ to the list tabs, → → → moves the cursor to Bank accounts, Enter opens it
+  await page.keyboard.press('Alt+ArrowDown');
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.body.textContent.includes('Bank 1'));
   await shot(page, 'g-lists-banks-light');
-  await page.keyboard.press('Escape'); await page.waitForSelector('input[data-key="rounding_step"]'); await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await page.waitForSelector('.menu');
   await shot(page, 'h-gateway-light');
 
