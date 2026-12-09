@@ -32,7 +32,8 @@
   };
 
   // Best payouts first. Returns up to `count` evaluated candidates; the first is the recommended one.
-  function payoutCandidates({ amount, balance = 0, stock, step = 10, limit = 10, ids, count = 3 }) {
+  // brought: cash the person hands over first; every choice then gives payout + brought in notes and takes the brought cash back.
+  function payoutCandidates({ amount, balance = 0, stock, step = 10, limit = 10, ids, count = 3, brought = 0 }) {
     const target = amount + balance;
     const low = Math.floor(target / step) * step;
     const high = Math.ceil(target / step) * step;
@@ -44,7 +45,7 @@
     const done = [];
     let payable = 0;
     for (const c of plain) {
-      const e = evaluate({ amount, balance, payout: c.payout, stock, limit, ids });
+      const e = evaluate({ amount, balance, payout: c.payout, stock, limit, ids, gross: c.payout + brought, brought });
       done.push(e);
       if (e.payable && ++payable >= count) break;
     }

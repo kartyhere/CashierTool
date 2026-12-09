@@ -35,14 +35,19 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.keyboard.press('Enter');                                        // empty voucher 3: the list ends, brought box next
   await page.waitForSelector('input[aria-label="Brought by receiver"]:focus');
   await page.keyboard.type('7');
-  assert.match(await page.textContent('.total-line'), /Total ₹263.*2 vouchers: 120 \+ 143.*with ₹7 brought: pay ₹270, ₹7 comes back/);
+  assert.match(await page.textContent('.total-line'), /Total ₹263.*2 vouchers: 120 \+ 143.*₹7 brought: added to the notes you give, and it comes back/);
   await shot(page, 'b1-fields');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.card-opt');
   const cards = await page.$$eval('.card-opt', (n) => n.map((x) => x.textContent));
   assert.equal(cards.length, 3);
-  assert.match(cards[2], /Custom/); assert.match(cards[2], /₹270/); assert.match(cards[2], /₹263 \+ ₹7 brought · ₹7 comes back/); assert.match(cards[2], /balance settled/);
-  assert.match(await page.textContent('.card-opt.on'), /Custom/, 'with cash brought, the Custom card is already chosen');
+  const exact = cards.find((c) => /Exact/.test(c));
+  assert.match(exact, /₹270/); assert.match(exact, /₹263 \+ ₹7 brought · ₹7 comes back/); assert.match(exact, /balance settled/);
+  assert.ok(cards.every((c) => /brought · ₹7 comes back/.test(c)), 'cash brought is on every card');
+  await page.evaluate(() => { const i = [...document.querySelectorAll('.card-opt')].findIndex((c) => /Exact/.test(c.textContent)); window.__exact = i; });
+  const ex = await page.evaluate(() => window.__exact); const on = await page.evaluate(() => [...document.querySelectorAll('.card-opt')].findIndex((c) => c.classList.contains('on')));
+  for (let k = 0; k < (ex - on + 3) % 3; k++) await page.keyboard.press('ArrowRight');
+  assert.match(await page.textContent('.card-opt.on'), /Exact/);
   await shot(page, 'b2-cards');
   await page.keyboard.press('Enter');
   await page.waitForSelector('table.grid');
@@ -59,12 +64,12 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   assert.match(confirm, /120 \+ ₹143 = ₹263/); assert.match(confirm, /Cash brought by the person/); assert.match(confirm, /notes given ₹270, ₹7 back, net ₹263/);
   await shot(page, 'b4-confirm');
   await page.keyboard.press('y');
-  await toast(page, 'Voucher saved: ₹263 paid to Meena');
+  await toast(page, 'Saved 2 vouchers CD.*0001–0002: ₹263 paid to Meena');
   // no cash brought: Enter on the empty brought box goes on to the cards
   await page.keyboard.type('meena'); await page.waitForFunction(() => document.querySelector('.pick div.on')); await page.keyboard.press('Enter');
   await page.keyboard.type('100'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
   await page.waitForSelector('.card-opt');
-  assert.match(await page.textContent('.card-opt:nth-child(3)'), /exact voucher amount/);
+  { const cs = await page.$$eval('.card-opt', (n) => n.map((x) => x.textContent)); assert.ok(cs.some((t) => /exact voucher amount/.test(t))); assert.ok(cs.every((t) => !/brought/.test(t))); }
   await app.close();
   console.log('Brought-cash UI smoke OK. Screenshots in', out);
 })().catch((e) => { console.error(e); process.exit(1); });

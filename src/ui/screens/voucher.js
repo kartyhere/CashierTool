@@ -39,7 +39,7 @@
       const p = partsNow(); const total = p.reduce((t, n) => t + n, 0); const b = Number(broughtIn.value || 0);
       totalNote.hidden = p.length === 0;
       totalNote.replaceChildren('Total ', h('b', {}, F.inr(total)), p.length > 1 ? `  ·  ${p.length} vouchers: ${p.join(' + ')}` : '',
-        b && total ? h('span', { class: 'brought-sum' }, `  ·  with ${F.inr(b)} brought: pay `, h('b', {}, F.inr(total + b)), `, ${F.inr(b)} comes back`) : '');
+        b && total ? h('span', { class: 'brought-sum' }, `  ·  ${F.inr(b)} brought: added to the notes you give, and it comes back`) : '');
     }
     amountIn.addEventListener('input', updateTotal);
     broughtIn.addEventListener('input', updateTotal);
@@ -189,9 +189,8 @@
       try {
         st.preview = await api.voucher.preview({ personId: st.person.id, amount: st.amount, brought: st.brought, ...(customPayout !== undefined ? { payout: customPayout } : {}) });
       } catch (e) { A.toast(e.message); return; }
-      // Cash brought means the Custom card (total + brought, brought comes back): it is chosen already.
-      const exactAt = st.preview.candidates.findIndex((c) => c.exact);
-      st.sel = st.brought && exactAt >= 0 && customPayout === undefined ? exactAt : 0;
+      // Cash brought is added to every card, so the suggested one (first) still keeps the small balance it suggests.
+      st.sel = 0;
       renderCards(); show('payout'); cards.focus();
     }
 
@@ -199,9 +198,9 @@
     function renderCards() {
       const names = Object.fromEntries(DENOMS.map((d) => [d.id, d.label]));
       cards.replaceChildren(...st.preview.candidates.map((c, i) => h('div', { class: 'card-opt' + (i === st.sel ? ' on' : '') },
-        c.exact ? h('span', { class: 'tag' }, 'Custom') : null,
+        c.exact ? h('span', { class: 'tag' }, 'Exact') : null,
         h('b', {}, F.inr(c.gross)),
-        c.exact ? h('span', {}, c.brought ? `${F.inr(c.payout)} + ${F.inr(c.brought)} brought · ${F.inr(c.brought)} comes back` : 'exact voucher amount') : null,
+        c.brought ? h('span', {}, `${F.inr(c.payout)} + ${F.inr(c.brought)} brought · ${F.inr(c.brought)} comes back`) : c.exact ? h('span', {}, 'exact voucher amount') : null,
         h('span', {}, c.newBalance === 0 ? 'balance settled' : `then ${balanceText(c.newBalance)}`),
         c.custom ? h('span', { class: 'warn' }, 'typed by hand') : null,
         !c.withinLimit ? h('span', { class: 'warn' }, 'outside the balance limit') : null,
@@ -288,7 +287,7 @@
           if (!await A.confirmDialog({ title: 'Outside the balance limit', text: e.message, yesLabel: 'Save anyway' })) { remarkIn.focus(); return; }
           result = await api.voucher.save({ ...payload, confirmLimit: true });
         }
-        A.toast(`Voucher saved: ${F.inr(result.paid)} paid to ${result.personName}`);
+        A.toast(`Saved ${result.serials && result.serials.length > 1 ? `${result.serials.length} vouchers ${result.serials[0]}–${result.serials[result.serials.length - 1].split('/').pop()}` : `voucher ${result.serial || ''}`}: ${F.inr(result.paid)} paid to ${result.personName}`);
         reset();
       } catch (e) { error.textContent = e.message; } finally { busy = false; }
     }

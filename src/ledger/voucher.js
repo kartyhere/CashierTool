@@ -73,6 +73,27 @@ function install(LedgerService) {
     });
   };
 
+  // Correct a person's balance (no cash moves). Kept as its own entry, with the reason and who did it, never as an edit.
+  P.correctBalance = function ({ id: personId, balance, reason } = {}) {
+    const s = this._writer();
+    if (!this._mayEdit(s)) throw new UserError('You do not have permission to correct balances. Ask an admin.', 'FORBIDDEN');
+    needId(personId, 'a person');
+    const target = intIn(balance, -10000000, 10000000, 'The balance');
+    const why = text(reason, 200, 'The reason');
+    if (!why || why.length < 3) throw new UserError('Write why the balance is corrected.');
+    return this.store.transaction(() => {
+      const person = this.repo.personGet(personId);
+      if (!person) throw new UserError('That person was not found.');
+      const day = this._openDay({});
+      const delta = target - Number(person.balance);
+      if (delta === 0) throw new UserError(`${person.name}'s balance is already that.`);
+      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: 0, balanceDelta: delta, flag: 'balance_correction',
+        remark: `Balance corrected from ${Number(person.balance)} to ${target}: ${why}` });
+      this.repo.audit({ userId: s.userId, action: 'balance_correction', table: 'people', rowId: person.id, before: { balance: Number(person.balance) }, after: { balance: target, entryId, reason: why } });
+      return { id: entryId, personName: person.name, before: Number(person.balance), balance: target };
+    });
+  };
+
   P.personHistory = function ({ id: personId, limit = 5 }) {
     this.auth.requireSession();
     needId(personId, 'a person');
@@ -97,11 +118,14 @@ function install(LedgerService) {
     if (!person || !person.active) throw new UserError('Choose a person who is in the list.');
     const stock = this._stock();
     const args = { amount, balance: Number(person.balance), stock, step: this._number('rounding_step', 10, 1), limit: this._number('balance_limit', 10), ids: this._visibleIds() };
-    const candidates = payoutCandidates({ ...args, count: 2 });
-    candidates.push(evaluate({ ...args, payout: amount, gross: amount + bring, brought: bring, exact: true }));
+    // Cash brought is added to EVERY choice, so a rounded payout (keeping a small balance) works with brought cash too:
+    // vouchers 732, keep 2, brought 300 -> give 1,030, take 300 back, net 730, balance 2.
+    const candidates = payoutCandidates({ ...args, count: 2, brought: bring });
+    if (!candidates.some((c) => c.payout === amount)) candidates.push(evaluate({ ...args, payout: amount, gross: amount + bring, brought: bring, exact: true }));
+    else candidates.forEach((c) => { if (c.payout === amount) c.exact = true; });
     if (payout !== undefined && payout !== null) {
       intIn(payout, 0, this._maxAmount() * 2, 'The payout');
-      const typed = evaluate({ ...args, payout, custom: true });
+      const typed = evaluate({ ...args, payout, custom: true, gross: payout + bring, brought: bring });
       return { person: personOut(person), amount, brought: bring, candidates: [typed, ...candidates.filter((c) => c.exact || c.payout !== payout)].slice(0, 4), drawer: this.drawer() };
     }
     return { person: personOut(person), amount, brought: bring, candidates, drawer: this.drawer() };
@@ -207,16 +231,18 @@ function install(LedgerService) {
       if (outside && input.confirmLimit !== true) {
         throw new UserError(`${person.name}'s balance would be ${newBalance > 0 ? 'you owe ₹' + newBalance : 'owes you ₹' + -newBalance}, outside the ±₹${limit} limit. Save anyway?`, 'CONFIRM_LIMIT', { newBalance });
       }
+      // one payment voucher number for each voucher brought, even when they are paid out together
+      const numbers = (parts || [amount]).map((a) => ({ serial: this._takeSerial(day), amount: a }));
       const entryId = this.repo.insertEntry({
         day, userId: s.userId, type: 'voucher', personId: person.id, voucherAmount: amount, cashDelta: -paid, balanceDelta: delta,
-        remark, flag: outside ? 'outside_limit' : null, partsJson: parts ? JSON.stringify(parts) : null, serial: this._takeSerial(day),
+        remark, flag: outside ? 'outside_limit' : null, partsJson: parts ? JSON.stringify(parts) : null, serial: numbers[0].serial, numbers,
       });
       this.repo.insertPieces(entryId, net);
       lines.forEach((l) => this.repo.insertLine(entryId, l));
       const saved = this.repo.getEntry(entryId);
       this.repo.insertVersion(entryId, s.userId, this._voucherSnapshot(saved));
       this.repo.audit({ userId: s.userId, action: 'entry_save', table: 'entries', rowId: entryId, after: { type: 'voucher', person: person.name, amount, parts, paid, balanceDelta: delta, newBalance, lines, give, back } });
-      return { id: entryId, serial: saved.serial, paid, newBalance, personName: person.name };
+      return { id: entryId, serial: saved.serial, serials: numbers.map((n) => n.serial), paid, newBalance, personName: person.name };
     });
   };
 

@@ -24,6 +24,7 @@ async function launch(userData, offset = 0) {
   let { app, page } = await launch(userData);
   await page.fill('#u', 'karthik'); await page.fill('#p', '1234'); await page.fill('#p2', '1234'); await page.keyboard.press('Enter');
   await page.waitForSelector('.menu');
+  await page.evaluate(() => window.cashdesk.settings.save({ morning_check_on: 1 }));        // the Tally pop-up is off by default
   await page.keyboard.press('o'); await page.waitForSelector('table.grid');
   for (const [d, n] of Object.entries({ N500: 10, N100: 20, C1: 5 })) await page.fill(`input[data-denom="${d}"]`, String(n));
   await page.focus('input[data-denom="C1"]'); await page.keyboard.press('Enter');

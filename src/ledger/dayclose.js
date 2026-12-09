@@ -151,7 +151,8 @@ function install(LedgerService) {
     if (!lastDay) return { due: false };
     const clock = this.store.now();
     const hhmm = `${pad(clock.getHours())}:${pad(clock.getMinutes())}`;
-    const due = hhmm >= this.repo.getSetting('morning_check_time', '09:15')
+    const due = this.repo.getSetting('morning_check_on', '0') === '1'           // off unless switched on in Settings
+      && hhmm >= this.repo.getSetting('morning_check_time', '09:15')
       && this.repo.getSetting('morning_checked_on', '') !== today
       && clock.getTime() >= Number(this.repo.getSetting('morning_snooze_until', '0'));
     const f = figures(this.repo.entryDeltas(), lastDay);

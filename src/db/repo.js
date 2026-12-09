@@ -52,18 +52,24 @@ function createRepo(store) {
       return out;
     },
     insertEntry(e) {
-      return store.run(`INSERT INTO entries (day, created_at, user_id, type, source, person_id, branch_id, department_id, bank_account_id,
+      const id = store.run(`INSERT INTO entries (day, created_at, user_id, type, source, person_id, branch_id, department_id, bank_account_id,
         party_name, voucher_amount, cash_delta, balance_delta, bank_delta, reference, remark, flag, parts_json, serial, reverses_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [e.day, nowIso(), e.userId, e.type, e.source ?? null, e.personId ?? null, e.branchId ?? null, e.departmentId ?? null,
         e.bankAccountId ?? null, e.partyName ?? null, e.voucherAmount ?? null, e.cashDelta, e.balanceDelta ?? 0, e.bankDelta ?? 0,
         e.reference ?? null, e.remark ?? null, e.flag ?? null, e.partsJson ?? null, e.serial ?? null, e.reversesId ?? null]).lastId;
+      // every number the entry carries: one per voucher when there are several, else just its serial
+      const numbers = e.numbers || (e.serial ? [{ serial: e.serial, amount: e.type === 'voucher' ? (e.voucherAmount ?? 0) : Math.abs(e.cashDelta) }] : []);
+      numbers.forEach((n, i) => store.run('INSERT INTO entry_numbers (serial, entry_id, part, amount) VALUES (?, ?, ?, ?)', [n.serial, id, i + 1, n.amount]));
+      return id;
     },
+    numbersOf(entryId) { return store.all('SELECT serial, part, amount FROM entry_numbers WHERE entry_id = ? ORDER BY part', [entryId]); },
+    numbersByEntry() { const m = new Map(); for (const r of store.all('SELECT entry_id, serial, part, amount FROM entry_numbers ORDER BY entry_id, part')) { const k = Number(r.entry_id); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return m; },
     // ---- cancellation, serials, versions, month close ----
     markCancelled(id) { store.run('UPDATE entries SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL', [nowIso(), id]); },
     reversalOf(id) { return store.get('SELECT * FROM entries WHERE reverses_id = ?', [id]); },
-    serialTaken(serial) { return Boolean(store.get('SELECT 1 AS x FROM entries WHERE serial = ?', [serial])); },
-    serialsAll() { return store.all("SELECT id, day, serial FROM entries WHERE serial IS NOT NULL ORDER BY id"); },
+    serialTaken(serial) { return Boolean(store.get('SELECT 1 AS x FROM entry_numbers WHERE serial = ? UNION SELECT 1 FROM entries WHERE serial = ?', [serial, serial])); },
+    serialsAll() { return store.all('SELECT e.id, e.day, n.serial FROM entry_numbers n JOIN entries e ON e.id = n.entry_id ORDER BY n.entry_id, n.part'); },
     cancelledEntries() {
       return store.all(`SELECT o.*, u.username AS user_name, pe.name AS person_name, b.name AS branch_name, d.name AS department_name, k.name AS bank_name,
           r.id AS rev_id, r.day AS rev_day, r.created_at AS rev_at, r.remark AS rev_remark, ru.username AS rev_user

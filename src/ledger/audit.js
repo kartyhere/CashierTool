@@ -27,6 +27,16 @@ const REGISTER_COLUMNS = [
   ['party', 'Payee / received from', 'text'], ['department', 'Department', 'text'], ['amount', 'Amount', 'money'],
   ['paid', 'Cash paid', 'money'], ['received', 'Cash received', 'money'], ['details', 'Reference / remark', 'text'], ['status', 'Status', 'text'], ['by', 'By', 'text'],
 ];
+// CD/26-27/0001, CD/26-27/0002, CD/26-27/0003 -> 'CD/26-27/0001–0003'
+function numbersLabel(list) {
+  const serials = (list || []).map((n) => (typeof n === 'string' ? n : n.serial));
+  if (serials.length < 2) return serials[0] || '';
+  const first = serials[0]; const last = serials[serials.length - 1];
+  const cut = first.lastIndexOf('/') + 1;
+  const tail = cut && last.slice(0, cut) === first.slice(0, cut) ? last.slice(cut) : last;
+  const consecutive = serials.every((x, i) => i === 0 || Number(/(\d+)$/.exec(x)[1]) === Number(/(\d+)$/.exec(serials[i - 1])[1]) + 1);
+  return consecutive ? `${first}–${tail}` : serials.join(', ');
+}
 const SOURCE_WORD = { customer: 'Customer', branch: 'Branch', department: 'Department', bank_withdrawal: 'Bank withdrawal', other: 'Other' };
 
 function install(LedgerService) {
@@ -157,7 +167,8 @@ function install(LedgerService) {
     const cols = REGISTER_COLUMNS.map((c) => c[0]);
     const sort = cols.includes(f.sort) ? f.sort : 'no'; const dir = f.dir === 'desc' ? -1 : 1;
     const labels = new Map(this._seriesNames().map((n) => [n, this._seriesLabel(n)]));
-    const all = this.repo.reportEntries(from, to).filter((e) => e.serial && !e.reverses_id).map((e) => {
+    const numbers = this.repo.numbersByEntry();
+    const all = this.repo.reportEntries(from, to).filter((e) => e.serial && !e.reverses_id).flatMap((e) => {
       const name = this._seriesFor(e) || 'receipt';
       const d = Number(e.cash_delta);
       const party = e.type === 'voucher' || e.type === 'settle' ? e.person_name
@@ -166,10 +177,14 @@ function install(LedgerService) {
             : [SOURCE_WORD[e.source], e.branch_name, e.source === 'department' ? e.department_name : null, e.party_name].filter(Boolean).join(' · ');
       const kind = e.type === 'voucher' ? 'Payment voucher' : e.type === 'bank_deposit' ? 'Contra: cash to bank' : e.source === 'bank_withdrawal' ? 'Contra: bank to cash'
         : e.type === 'settle' ? 'Receipt: collected from a person' : 'Cash receipt';
-      return { id: e.id, series: name, seriesLabel: labels.get(name) || name, no: e.serial, day: e.day, time: new Date(e.created_at).toTimeString().slice(0, 5),
-        kind, party: party || '', department: e.department_name || '', amount: e.type === 'voucher' ? Number(e.voucher_amount) : Math.abs(d),
-        paid: d < 0 ? -d : null, received: d > 0 ? d : null, details: [e.reference && `Ref ${e.reference}`, e.remark].filter(Boolean).join(' · '),
-        status: e.cancelled_at ? 'CANCELLED' : 'Active', by: e.user_name };
+      const base = { id: e.id, series: name, seriesLabel: labels.get(name) || name, day: e.day, time: new Date(e.created_at).toTimeString().slice(0, 5),
+        kind, party: party || '', department: e.department_name || '', status: e.cancelled_at ? 'CANCELLED' : 'Active', by: e.user_name };
+      const nums = numbers.get(Number(e.id)) || [{ serial: e.serial, part: 1, amount: e.type === 'voucher' ? Number(e.voucher_amount) : Math.abs(d) }];
+      const note = [e.reference && `Ref ${e.reference}`, e.remark].filter(Boolean).join(' · ');
+      // several vouchers paid out together: one row per voucher number; the cash moved shows once, on the first
+      return nums.map((n, i) => ({ ...base, no: n.serial, amount: Number(n.amount),
+        paid: i === 0 && d < 0 ? -d : null, received: i === 0 && d > 0 ? d : null,
+        details: [nums.length > 1 ? `Voucher ${i + 1} of ${nums.length} paid together (${numbersLabel(nums)}: ₹${nums.reduce((t, x) => t + Number(x.amount), 0).toLocaleString('en-IN')}${i === 0 && d < 0 ? `, cash ₹${(-d).toLocaleString('en-IN')}` : ''})` : '', note].filter(Boolean).join(' · ') }));
     });
     const numOf = (no) => { const m = /(\d+)$/.exec(no); return m ? Number(m[1]) : 0; };
     const rows = all.filter((r) => (series === 'all' || r.series === series)
@@ -300,7 +315,7 @@ function install(LedgerService) {
     const legacy = e.deleted ? this.repo.deleteAuditOf(e.id) : null;
     const of = e.reverses_id ? this.repo.getEntry(e.reverses_id) : null;
     return {
-      id: e.id, serial: e.serial, day: e.day, at: e.created_at, user: e.user_name, type: e.type, typeLabel: TYPE_LABEL[e.type] || e.type, source: e.source,
+      id: e.id, serial: numbersLabel(this.repo.numbersOf(e.id)) || e.serial, numbers: this.repo.numbersOf(e.id), day: e.day, at: e.created_at, user: e.user_name, type: e.type, typeLabel: TYPE_LABEL[e.type] || e.type, source: e.source,
       issuedTo: issuedTo(e), person: e.person_name, branch: e.branch_name, department: e.department_name, bank: e.bank_name, partyName: e.party_name,
       voucherAmount: e.voucher_amount, cashDelta: e.cash_delta, balanceDelta: e.balance_delta, bankDelta: e.bank_delta, reference: e.reference, remark: e.remark, flag: e.flag,
       parts: e.parts_json ? JSON.parse(e.parts_json) : null, lines: this.repo.linesOf(e.id), pieces: this.repo.piecesOf(e.id),
@@ -391,4 +406,4 @@ function install(LedgerService) {
   };
 }
 
-module.exports = { install, fyOf, serialText, CANCELLABLE, REGISTER_COLUMNS };
+module.exports = { install, fyOf, serialText, numbersLabel, CANCELLABLE, REGISTER_COLUMNS };

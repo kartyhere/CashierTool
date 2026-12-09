@@ -289,3 +289,49 @@ test('split later, then add the split afterwards; permission and closed day rule
   a.ledger.closeDay({ day, counted: a.ledger.drawer().rows.reduce((o, r) => ({ ...o, [r.id]: r.qty }), {}), confirm: true });
   assert.throws(() => a.ledger.editVoucherSplit({ id, lines: split }), /closed/);
 });
+
+test('several vouchers in one go: one payment voucher number for each voucher', async () => {
+  const a = await ready();
+  const ravi = a.person('Ravi');
+  const r = a.ledger.saveVoucher({ personId: ravi, amount: 732, parts: [300, 232, 200], give: { N500: 1, N200: 1, N20: 1, N10: 1 }, splitLater: true, confirmLimit: true });
+  assert.deepEqual(r.serials, ['CD/26-27/0001', 'CD/26-27/0002', 'CD/26-27/0003']);
+  assert.equal(a.ledger.saveVoucher({ personId: ravi, amount: 50, give: { N50: 1 }, splitLater: true }).serial, 'CD/26-27/0004');
+  const reg = a.ledger.seriesRegister({ series: 'voucher' });
+  assert.deepEqual(reg.rows.map((x) => [x.no, x.amount, x.paid]), [['CD/26-27/0001', 300, 730], ['CD/26-27/0002', 232, null], ['CD/26-27/0003', 200, null], ['CD/26-27/0004', 50, 50]]);
+  assert.equal(reg.totals.paid, 780);
+  assert.match(reg.rows[1].details, /Voucher 2 of 3 paid together/);
+  assert.equal(a.ledger.entries().entries.find((e) => e.id === r.id).serial, 'CD/26-27/0001–0003');
+  assert.deepEqual(a.ledger.serialGaps().series[0].missing, []);
+  const day = a.ledger.today();
+  assert.equal(a.ledger.runReport({ report: 'cashledger', from: day, to: day }).sections[0].rows.find((x) => x.payment === 730).no, 'CD/26-27/0001–0003');
+});
+
+test('cash brought works with every payout card: vouchers 732, keep 2, brought 300 -> give 1,030', async () => {
+  const a = await ready();
+  const ravi = a.person('Ravi');
+  const p = a.ledger.previewVoucher({ personId: ravi, amount: 732, brought: 300 });
+  const keep2 = p.candidates.find((c) => c.payout === 730);
+  assert.ok(keep2, 'the 730 card (keeping 2 as balance) is offered');
+  assert.equal(keep2.gross, 1030); assert.equal(keep2.brought, 300); assert.equal(keep2.newBalance, 2);
+  assert.equal(p.candidates[0].payout, 730, 'and it is still the suggested one');
+  const exact = p.candidates.find((c) => c.exact);
+  assert.equal(exact.payout, 732); assert.equal(exact.gross, 1032);
+  const typed = a.ledger.previewVoucher({ personId: ravi, amount: 732, brought: 300, payout: 720 }).candidates[0];
+  assert.equal(typed.gross, 1020);
+  const r = a.ledger.saveVoucher({ personId: ravi, amount: 732, parts: [300, 232, 200], give: { N500: 2, N20: 1, N10: 1 }, back: { N100: 3 }, splitLater: true });
+  assert.equal(r.paid, 730); assert.equal(r.newBalance, 2);
+});
+
+test('correct a person balance: no cash moves, kept as an entry with the reason', async () => {
+  const a = await ready();
+  const ravi = a.person('Ravi');
+  const drawer = a.ledger.dashboard().drawer.total;
+  assert.throws(() => a.ledger.correctBalance({ id: ravi, balance: 15, reason: '' }), /why/);
+  const r = a.ledger.correctBalance({ id: ravi, balance: -15, reason: 'opening balance was missed' });
+  assert.equal(r.before, 0); assert.equal(r.balance, -15);
+  assert.equal(a.ledger.personHistory({ id: ravi }).person.balance, -15);
+  assert.equal(a.ledger.dashboard().drawer.total, drawer);
+  assert.equal(a.ledger.dashboard().figures.closing, drawer);
+  assert.throws(() => a.ledger.correctBalance({ id: ravi, balance: -15, reason: 'again' }), /already/);
+  assert.equal(a.store.all("SELECT * FROM audit_log WHERE action = 'balance_correction'").length, 1);
+});

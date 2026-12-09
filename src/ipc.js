@@ -89,6 +89,7 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
     require('node:fs').writeFileSync(target, bytes);
     return { path: target };
   });
+  handle('people.correctBalance', 'unlocked', (p) => ledger.correctBalance(p));
   handle('stint.status', 'unlocked', () => ledger.stintStatus());
   handle('stint.start', 'unlocked', (p) => ledger.stintStart(p));
   handle('stint.end', 'unlocked', (p) => ledger.stintEnd(p));

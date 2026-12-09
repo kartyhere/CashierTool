@@ -65,7 +65,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.waitForSelector('.overlay h2');
   await shot(page, 'v3-confirm');
   await page.keyboard.press('y');
-  await toast(page, 'Voucher saved: ₹240 paid to Ravi Kumar');
+  await toast(page, 'Saved .*: ₹240 paid to Ravi Kumar');
 
   // Voucher 2: found by "ravi", 258 + balance 4 -> pay 260, balance +2
   await page.keyboard.type('ravi');

@@ -1,5 +1,12 @@
 # Cash Desk changes
 
+## 0.21.0 — One number per voucher, cash brought on every card, balance correction, Tally pop-up off
+- **One payment voucher number for each voucher.** When a person brings several vouchers and they are paid out together, each voucher gets its own number (3 vouchers → CD/26-27/0001, 0002, 0003). Entries and the Cash book show them as CD/26-27/0001–0003. The Number register lists one row per number, with the cash paid shown once on the first row ("Voucher 2 of 3 paid together…"). Vouchers saved before 0.21 keep the single number they were given.
+- **Cash brought is added to every payout card,** not only the exact one. So you can keep a small balance and still take cash. Example: vouchers 732, keep 2, he hands over 300 → the first card is ₹1,030 (₹730 + ₹300 brought, ₹300 comes back, then you owe ₹2). The suggested card stays first. A typed amount (O) also adds the cash brought. The exact card is now tagged "Exact".
+- **Correct a person's balance: People → B.** Type the correct balance (+ you owe them, − they owe you) and a reason. No cash moves. It is kept as its own entry ("Balance corrected from X to Y: reason"), shows in the person's history and the audit log, and can be cancelled like any entry. Admins, and cashiers with "May edit entries".
+- **The Tally pop-up is off.** Turn it back on in Settings → General → "Tally check pop-up" (1 = on). The start count is not affected. Ctrl+T still opens the Tally check whenever you want it.
+- Database version 8: an `entry_numbers` table (one row per number, never deleted or changed); existing numbers copied in.
+
 ## 0.20.1 — Settings: nothing opens by itself
 - **Fixed:** in Settings, ← and → on the tab bar opened each section as the cursor passed it. Passing over Lists threw you into a separate Lists screen with no keyboard way back to the other sections.
 - Now ← → only **move** the cursor (outlined) along the tab bar. **Enter** opens the section under the cursor. Enter on the open section, or ↓, goes into it. **Alt+↑** comes back to the tab bar from anywhere. Alt+1 to 6 still open a section directly.

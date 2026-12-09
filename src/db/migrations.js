@@ -13,6 +13,7 @@ const MIGRATIONS = [
   { version: 5, name: 'party codes', file: 'migrations/005_party_codes.sql' },
   { version: 6, name: 'audit: no deletes, auditor role, serials, versions, month close', file: 'migrations/006_audit.sql', foreignKeysOff: true },
   { version: 7, name: 'start count: full day or half day', file: 'migrations/007_start_count.sql' },
+  { version: 8, name: 'one number per voucher', file: 'migrations/008_entry_numbers.sql' },
 ];
 
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;

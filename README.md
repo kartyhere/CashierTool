@@ -64,7 +64,7 @@ Each time you take over the desk, a pop-up asks you to count the drawer by note 
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (141).
+- `npm test` runs the tests (144).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
 - `scripts/ui-smoke*.cjs` drive the real app with Playwright; `scripts/demo-shots.cjs` makes the screenshots above.

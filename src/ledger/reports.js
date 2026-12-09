@@ -40,10 +40,10 @@ function particulars(e) {
   const bits = [];
   if (e.reverses_id) return e.remark || 'Cancellation';
   if (e.type === 'opening') bits.push('Opening count');
-  else if (e.type === 'voucher') bits.push(e.person_name, e.department_name);
+  else if (e.type === 'voucher') { bits.push(e.person_name, e.department_name); if (e.parts_json) { const p = JSON.parse(e.parts_json); bits.push(`${p.length} vouchers: ${p.join(' + ')}`); } }
   else if (e.type === 'cash_in') bits.push(SOURCE_LABEL[e.source] || 'Cash in', e.branch_name, e.source === 'department' ? e.department_name : null, e.party_name, e.bank_name);
   else if (e.type === 'bank_deposit') bits.push(e.bank_name);
-  else if (e.type === 'settle') bits.push(e.person_name, e.cash_delta > 0 ? 'collected' : 'paid');
+  else if (e.type === 'settle') bits.push(e.person_name, e.flag === 'balance_correction' ? 'balance corrected (no cash)' : e.cash_delta > 0 ? 'collected' : 'paid');
   else if (e.type === 'exchange') bits.push('Notes changed');
   else if (e.type === 'count_adjust') bits.push(e.flag === 'outside_start' ? 'Start count: changes made outside Cash Desk' : e.flag === 'handback' ? 'Difference at hand back' : 'Difference at day close');
   if (e.reference) bits.push(`Ref ${e.reference}`);
@@ -56,6 +56,8 @@ const BUILDERS = {
   // Every entry of each day in order, with the cash balance after it: opening, each receipt and payment, start counts, closing.
   cashledger({ entries, repo, from, to }) {
     const deltas = repo.entryDeltas();
+    const numbers = repo.numbersByEntry();
+    const { numbersLabel } = require('./audit');
     const closes = new Map(repo.dayClosesRange(from, to).map((c) => [c.day, c]));
     const money = (k, l) => col(k, l, 'money');
     const columns = [col('time', 'Time'), col('no', 'No.'), col('type', 'Type'), col('particulars', 'Particulars'), col('by', 'By'), money('receipt', 'Receipt'), money('payment', 'Payment'), money('balance', 'Balance')];
@@ -75,7 +77,8 @@ const BUILDERS = {
         if (e.type === 'opening' && !e.reverses_id) { balance += d; rows.push({ time: timeOf(e.created_at), no: '', type: 'Opening count', particulars: 'Opening count', by: e.user_name, receipt: null, payment: null, balance }); continue; }
         balance += d;
         const isReceipt = d > 0; if (isReceipt) rec += d; else pay -= d;
-        rows.push({ time: timeOf(e.created_at), no: e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
+        const nums = numbers.get(Number(e.id)) || [];
+        rows.push({ time: timeOf(e.created_at), no: numbersLabel(nums) || e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
           receipt: d > 0 ? d : null, payment: d < 0 ? -d : null, balance });
         for (const st of stints.filter((x) => Number(x.adjust_id) === Number(e.id))) {
           const c = JSON.parse(st.counted_json); const counted = DENOMS.reduce((t, x) => t + x.value * (c[x.id] || 0), 0);
@@ -103,6 +106,8 @@ const BUILDERS = {
 
   cashbook({ entries, repo, from, to }) {
     const deltas = repo.entryDeltas();
+    const numbers = repo.numbersByEntry();
+    const { numbersLabel } = require('./audit');
     const closes = new Map(repo.dayClosesRange(from, to).map((c) => [c.day, c]));
     const checks = repo.tallyRange(from, to);
     const rows = days(entries).map((day) => {

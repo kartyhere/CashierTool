@@ -123,6 +123,8 @@ test('morning check: due from 9:15 on a later day, repeats every 30 minutes unti
   a.advance(DAY - 3 * 3600000);                               // next day 07:00
   assert.equal(a.ledger.morningStatus().due, false, 'before 9:15');
   a.advance(2 * 3600000 + 20 * 60000);                        // 09:20
+  assert.equal(a.ledger.morningStatus().due, false, 'the Tally pop-up is off unless switched on');
+  a.ledger.settingsSave({ values: { morning_check_on: 1 } });
   const s = a.ledger.morningStatus();
   assert.equal(s.due, true);
   assert.equal(s.lastDay, '2026-11-17');

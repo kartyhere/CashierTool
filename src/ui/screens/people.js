@@ -38,7 +38,7 @@
           d.entries.length ? h('table', { class: 'mini' },
             h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', {}, 'What'), h('th', { class: 'n' }, 'Voucher'), h('th', { class: 'n' }, 'Paid'), h('th', { class: 'n' }, 'Balance'))),
             h('tbody', {}, d.entries.map((e) => h('tr', {}, h('td', {}, e.day.slice(5)),
-              h('td', {}, e.type === 'settle' ? (e.paid > 0 ? 'Settle: paid' : 'Settle: collected') : e.lines.map((l) => l.type).join(', ')),
+              h('td', {}, e.flag === 'balance_correction' ? 'Balance corrected' : e.type === 'settle' ? (e.paid > 0 ? 'Settle: paid' : 'Settle: collected') : e.lines.map((l) => l.type).join(', ')),
               h('td', { class: 'n' }, e.type === 'settle' ? '' : F.inr(e.voucherAmount, { symbol: false })),
               h('td', { class: 'n' }, F.inr(e.paid, { symbol: false })),
               h('td', { class: 'n' }, (e.balanceDelta > 0 ? '+' : e.balanceDelta < 0 ? '−' : '') + F.inr(Math.abs(e.balanceDelta), { symbol: false })))))) : h('p', { class: 'lede' }, 'No entries yet.'));
@@ -47,7 +47,7 @@
 
     const node = page({
       title: 'People',
-      hints: ['/ search', '↑ ↓ choose', 'S settle', 'A add', 'R rename', 'Space switch on / off', 'Esc back'],
+      hints: ['/ search', '↑ ↓ choose', 'S settle', 'B correct balance', 'A add', 'R rename', 'Space switch on / off', 'Esc back'],
       body: h('div', { class: 'cols' },
         h('div', { class: 'block panel' }, h('label', { class: 'field' }, h('span', {}, 'Search'), input),
           h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Department'), h('th', { class: 'n' }, 'Balance ₹'))), tbody)),
@@ -71,6 +71,19 @@
           const p = current(); if (!p) return true;
           const name = await A.promptDialog({ title: 'Rename', label: 'Name', value: p.name });
           if (name !== null) save({ id: p.id, name, department: p.department || '', active: p.active }, p.id);
+          return true;
+        },
+        // Correct a balance that was entered wrong: no cash moves; kept as its own entry with the reason.
+        B: async () => {
+          if (typing()) return false;
+          const p = current(); if (!p) return true;
+          const raw = await A.promptDialog({ title: `Correct ${p.name}'s balance`, label: `Now ${balanceText(p.balance)}. Correct balance: + you owe them, − they owe you (e.g. 2 or -15)`, value: String(p.balance) });
+          if (raw === null) return true;
+          const v = raw.replace(/[\s,₹]/g, '').replace('−', '-');
+          if (!/^[+-]?\d+$/.test(v)) { A.toast('Type a whole number, e.g. 2 or -15'); return true; }
+          const reason = await A.promptDialog({ title: 'Why is it corrected?', label: 'Reason (kept with the entry and in the audit log)' });
+          if (reason === null) return true;
+          try { const r = await api.people.correctBalance(p.id, Number(v), reason); A.toast(`${r.personName}: ${balanceText(r.balance)} (was ${balanceText(r.before)})`); open(p.id); } catch (e) { A.toast(e.message); }
           return true;
         },
         Space: () => {

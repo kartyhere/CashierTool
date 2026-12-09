@@ -74,7 +74,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   assert.match(confirm, /₹120 \+ ₹143 = ₹263/); assert.match(confirm, /V1 · Food/); assert.match(confirm, /V2 · Food/);
   await shot(page, 'm4-confirm');
   await page.keyboard.press('y');
-  await toast(page, 'Voucher saved: ₹260 paid to Meena');
+  await toast(page, 'Saved .*: ₹260 paid to Meena');
 
   // Second visit: 15 vouchers of 10, no limit; split later with F8
   await page.keyboard.type('meena'); await page.waitForFunction(() => document.querySelector('.pick div.on')); await page.keyboard.press('Enter');
@@ -91,7 +91,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.keyboard.press('Enter');
   assert.match(await page.textContent('.overlay'), /later \(not split yet\)/);
   await page.keyboard.press('y');
-  await toast(page, 'Voucher saved: ₹150 paid to Meena');
+  await toast(page, 'Saved .*: ₹150 paid to Meena');
   await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   assert.match(await page.textContent('.dash'), /1 voucher is not split into expenses yet/);
   await shot(page, 'm5-banner');

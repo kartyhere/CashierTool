@@ -52,8 +52,9 @@ async function count(page, pieces) {
   await shot(page, 's1-full-day-count');
   await page.focus('.overlay input[data-denom="C1"]'); await page.keyboard.press('Enter');
   await toast(page, 'Counted ₹7,500. ₹1,000 less than the books: recorded as outside Cash Desk');
-  // then the optional Tally check
-  await page.waitForSelector('text=Morning check'); await page.keyboard.press('Escape');
+  // the Tally pop-up is off by default: nothing else comes up
+  await page.waitForTimeout(1500);
+  assert.equal(await page.isVisible('text=Morning check'), false);
   await page.waitForFunction(() => /Outside Cash Desk \(start count\)−₹1,000/.test(document.querySelector('.screen').textContent));
   assert.match(await page.textContent('.screen'), /Opening₹8,500Outside Cash Desk \(start count\)−₹1,000.*Closing₹7,500/);
   await shot(page, 's2-gateway-outside');

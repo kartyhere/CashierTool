@@ -119,13 +119,15 @@ class LedgerService {
     const d = day === undefined ? this.today() : day;
     if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new UserError('Choose a valid date.');
     if (type !== undefined && type !== null && typeof type !== 'string') throw new UserError('Choose a valid type.');
+    const numbers = this.repo.numbersByEntry();
+    const { numbersLabel } = require('./audit');
     const rows = this.repo.listEntries({ day: d, type: type || null }).map((e) => ({
       id: e.id, day: e.day, at: e.created_at, user: e.user_name, type: e.type, source: e.source,
       person: e.person_name, flag: e.flag, voucherAmount: e.voucher_amount, balanceDelta: e.balance_delta,
       lines: e.reverses_id ? this.repo.linesOf(e.reverses_id).map((l) => ({ ...l, amount: -l.amount })) : this.repo.linesOf(e.id),
       partyName: e.party_name, branch: e.branch_name, department: e.department_name, bank: e.bank_name,
       amount: Math.abs(e.cash_delta), cashDelta: e.cash_delta, bankDelta: e.bank_delta, remark: e.remark, reference: e.reference,
-      deleted: Boolean(e.deleted), serial: e.serial, cancelled: Boolean(e.cancelled_at), reversesId: e.reverses_id, pieces: this.repo.piecesOf(e.id), parts: e.parts_json ? JSON.parse(e.parts_json) : null,
+      deleted: Boolean(e.deleted), serial: numbersLabel(numbers.get(Number(e.id)) || []) || e.serial, cancelled: Boolean(e.cancelled_at), reversesId: e.reverses_id, pieces: this.repo.piecesOf(e.id), parts: e.parts_json ? JSON.parse(e.parts_json) : null,
     })).map((e) => (e.type === 'exchange' ? { ...e, amount: Object.entries(e.pieces).reduce((t, [d, q]) => t + (q < 0 ? -q * BY_ID[d].value : 0), 0) } : e));
     const versions = this.repo.versionCounts();
     for (const r of rows) r.versions = versions[r.id] || 0;

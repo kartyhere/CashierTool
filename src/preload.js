@@ -43,7 +43,7 @@ contextBridge.exposeInMainWorld('cashdesk', {
     serial: (series) => call('serial.get', { series: series || 'voucher' }), serials: () => call('serial.list'),
     register: (filter) => call('register.list', filter || {}), exportRegister: (data) => call('register.export', data), saveSerial: (data) => call('serial.save', data), gaps: () => call('serial.gaps'),
   },
-  people: { search: (q, limit, includeInactive) => call('people.search', { q, limit, includeInactive: Boolean(includeInactive) }), save: (data) => call('people.save', data), history: (id, limit) => call('people.history', { id, limit }) },
+  people: { search: (q, limit, includeInactive) => call('people.search', { q, limit, includeInactive: Boolean(includeInactive) }), save: (data) => call('people.save', data), history: (id, limit) => call('people.history', { id, limit }) , correctBalance: (id, balance, reason) => call('people.correctBalance', { id, balance, reason }) },
   voucher: { preview: (data) => call('voucher.preview', data), save: (data) => call('voucher.save', data) },
   settle: { save: (data) => call('settle.save', data) },
   deposit: { suggest: () => call('deposit.suggest'), save: (data) => call('deposit.save', data) },
