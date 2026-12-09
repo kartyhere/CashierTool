@@ -100,7 +100,7 @@
   // Serial numbers, two series: vouchers and receipts (Cash in, and money collected in Settle). Each: prefix / financial
   // year / running number. The next number can only move forward; the two prefixes must differ.
   async function serial(done, reopen) {
-    const [vs, rs] = await Promise.all([api.audit.serial('voucher'), api.audit.serial('receipt')]);
+    const all = (await api.audit.serials()).series;
     const error = h('div', { class: 'error', role: 'alert' });
     function form(st, title, word) {
       const prefix = h('input', { type: 'text', autocomplete: 'off', value: st.prefix, 'aria-label': `${title} prefix`, data: { field: '1' } });
@@ -127,20 +127,21 @@
         h('div', { class: 'figures' }, h('div', {}, h('span', {}, `Next ${word} will be`), preview)));
       return { node, values, changed: () => JSON.stringify(values()) !== JSON.stringify({ series: st.series, prefix: st.prefix, yearMode: st.yearMode, digits: st.digits, next: st.next }) };
     }
-    const v = form(vs, 'Vouchers', 'voucher');
-    const r = form(rs, 'Receipts (Cash in, and cash collected in Settle)', 'receipt');
+    const WORD = { voucher: 'payment voucher', receipt: 'cash receipt' };
+    const NOTE = { voucher: 'Payment vouchers', receipt: 'Cash receipts (Cash in, and cash collected in Settle)' };
+    const forms = all.map((st) => form(st, NOTE[st.series] || `${st.label} (cash deposited into and withdrawn from this bank)`, WORD[st.series] || 'contra entry'));
     async function save() {
       error.textContent = '';
       try {
         const done2 = [];
-        for (const f of [v, r]) if (f.changed()) done2.push(await api.audit.saveSerial(f.values()));
+        for (const f of forms) if (f.changed()) done2.push(await api.audit.saveSerial(f.values()));
         A.toast(done2.length ? `Saved. Next: ${done2.map((x) => x.preview).join(', ')}` : 'Nothing changed');
         reopen('serial', 'content');
       } catch (e) { error.textContent = e.message; }
     }
     done(h('div', {},
-      h('p', { class: 'lede', style: 'margin-bottom:12px;max-width:900px' }, 'Every voucher and every receipt gets the next number of its own series when it is saved. A number is never given twice, and a cancelled entry keeps its number. The next number can be moved forward, never back. Every change is kept in the audit log.'),
-      h('div', { class: 'cols' }, v.node, r.node), error,
+      h('p', { class: 'lede', style: 'margin-bottom:12px;max-width:900px' }, 'Every payment voucher, cash receipt and contra entry gets the next number of its own series when it is saved. Each own bank account has its own contra series. A number is never given twice, and a cancelled entry keeps its number. The next number can be moved forward, never back. Each series needs its own prefix. Every change is kept in the audit log. Number register (N on the menu) lists them all.'),
+      h('div', { class: 'series-grid' }, forms.map((f) => f.node)), error,
       h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: save } }, 'Save'))),
     ['Enter next', 'Enter on the last: save'], { screen: { onSubmit: save } });
   }

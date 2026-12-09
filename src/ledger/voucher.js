@@ -280,10 +280,11 @@ function install(LedgerService) {
         net[d] = -q;
         if ((counts[d] || 0) - q < 0) throw new UserError(`The drawer has only ${counts[d] || 0} of ${BY_ID[d].label}.`, 'DRAWER_NEGATIVE');
       }
-      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'bank_deposit', bankAccountId: bank.id, cashDelta: -amount, bankDelta: amount, reference, remark });
+      const serial = this._takeSerial(day, `bank:${bank.id}`);          // contra entry: its bank's own series
+      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'bank_deposit', bankAccountId: bank.id, cashDelta: -amount, bankDelta: amount, reference, remark, serial });
       this.repo.insertPieces(entryId, net);
       this.repo.audit({ userId: s.userId, action: 'entry_save', table: 'entries', rowId: entryId, after: { type: 'bank_deposit', bank: bank.name, amount, reference, pieces } });
-      return { id: entryId, amount, bankName: bank.name, bankBalance: this.repo.bankBalance(bank.id) };
+      return { id: entryId, serial, amount, bankName: bank.name, bankBalance: this.repo.bankBalance(bank.id) };
     });
   };
 

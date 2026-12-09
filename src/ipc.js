@@ -16,7 +16,7 @@ const THEMES = ['dark', 'light'];
 const AUDITOR_OK = new Set(['app.info', 'appearance.get', 'appearance.set', 'auth.status', 'auth.setup', 'auth.signIn', 'auth.signOut', 'auth.lock', 'auth.unlock',
   'auth.changePassword', 'auth.touch', 'dashboard.get', 'entries.list', 'entry.detail', 'entry.versions', 'people.search', 'people.history', 'tally.list', 'day.info',
   'morning.status', 'report.list', 'report.run', 'report.export', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
-  'users.list', 'denominations.list', 'lists.get', 'cancelled.list', 'months.list', 'audit.log', 'audit.check', 'audit.export', 'serial.get', 'serial.gaps', 'stint.status']);
+  'users.list', 'denominations.list', 'lists.get', 'cancelled.list', 'months.list', 'audit.log', 'audit.check', 'audit.export', 'serial.get', 'serial.gaps', 'stint.status', 'serial.list', 'register.list', 'register.export']);
 
 function describe(error, log) {
   if (error instanceof UserError) {
@@ -92,6 +92,18 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('stint.status', 'unlocked', () => ledger.stintStatus());
   handle('stint.start', 'unlocked', (p) => ledger.stintStart(p));
   handle('stint.end', 'unlocked', (p) => ledger.stintEnd(p));
+  handle('serial.list', 'unlocked', () => ledger.serialList());
+  handle('register.list', 'unlocked', (p) => ledger.seriesRegister(p));
+  handle('register.export', 'unlocked', async (p) => {
+    const format = p.format;
+    if (format !== 'pdf' && format !== 'xlsx') throw new UserError('Choose PDF or Excel.');
+    const report = ledger.seriesRegisterReport(p);
+    const target = await chooseSavePath({ defaultName: `${report.fileName}.${format}`, format, folder: repo.getSetting('export_folder', null) });
+    if (!target) return { cancelled: true };
+    const bytes = format === 'pdf' ? require('./export/pdf').toPdf(report) : await require('./export/xlsx').toXlsx(report);
+    require('node:fs').writeFileSync(target, bytes);
+    return { path: target };
+  });
   handle('serial.get', 'unlocked', (p) => ledger.serialGet(p));
   handle('serial.save', 'unlocked', (p) => ledger.serialSave(p));
   handle('serial.gaps', 'unlocked', () => ledger.serialGaps());

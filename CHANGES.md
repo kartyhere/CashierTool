@@ -1,5 +1,14 @@
 # Cash Desk changes
 
+## 0.20.0 — Contra series per bank, and the Number register
+- **Contra entries are numbered, one series per own bank account.** Cash deposited into a bank and cash withdrawn from it get the next number of that bank's series (CT1/26-27/0001 for bank 1 until you set a prefix such as HDFC). A bank withdrawal is now a contra entry, not a cash receipt.
+- **Series now:** payment vouchers (CD), cash receipts (RC: Cash in, and cash collected in Settle) and one contra series per bank account. Settings → Numbering (Alt+6) has a panel for each one. Every series needs its own prefix.
+- **Number register (N on the menu).** Every numbered entry of every series in one table: series, number, date, time, kind, payee / received from, department, amount, cash paid, cash received, reference / remark, status, entered by.
+  - A summary per series: entries, first and last number, cancelled, missing numbers, amount (cancelled entries left out).
+  - Filters: series, dates (this month by default), words (number, payee, reference, remark…), active or cancelled, amount from / up to.
+  - Sort by any column: Enter or a click on its heading; again to reverse.
+  - Enter on a row shows the entry in full. Alt+P / Alt+X save exactly what is shown as PDF / Excel. An auditor can open it.
+
 ## 0.19.0 — Receipt numbers
 - **A receipt series, next to the voucher series.** Every Cash in and every cash collected from a person in Settle gets the next receipt number, e.g. RC/26-27/0001. Paying a person in Settle is not a receipt and gets no number. Vouchers keep their own series (CD/26-27/…).
 - **Settings → Numbering (Alt+6)** has both series side by side: prefix, financial year in the number (restarts every 1 April) or one running series, digits, next number (forward only). The two prefixes must differ, so a number can never belong to both. Every change is in the audit log.
