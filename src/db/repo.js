@@ -109,7 +109,18 @@ function createRepo(store) {
     hasOpening() { return Number(store.get("SELECT COUNT(*) AS n FROM entries WHERE type = 'opening' AND deleted = 0 AND reverses_id IS NULL AND cancelled_at IS NULL").n) > 0; },
     lastEntryDay() { const r = store.get('SELECT MAX(day) AS d FROM entries'); return r ? r.d : null; },
     dayIsClosed(day) { const r = store.get("SELECT status FROM day_closes WHERE day = ?", [day]); return Boolean(r && r.status === 'closed'); },
-    entryDeltas() { return store.all('SELECT day, type, cash_delta FROM entries WHERE deleted = 0'); },
+    entryDeltas() { return store.all('SELECT day, type, cash_delta, flag FROM entries WHERE deleted = 0'); },
+    // ---- start counts (stints) ----
+    openingDay() { const r = store.get("SELECT day FROM entries WHERE type = 'opening' AND deleted = 0 AND reverses_id IS NULL AND cancelled_at IS NULL ORDER BY id DESC LIMIT 1"); return r ? r.day : null; },
+    openStint() { return store.get('SELECT * FROM stints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1'); },
+    stintsOf(day) { return store.all('SELECT s.*, u.username AS user_name FROM stints s LEFT JOIN users u ON u.id = s.user_id WHERE s.day = ? ORDER BY s.id', [day]); },
+    insertStint(st) {
+      return store.run('INSERT INTO stints (day, kind, started_at, user_id, counted_json, expected_json, adjust_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [st.day, st.kind, nowIso(), st.userId, JSON.stringify(st.counted), JSON.stringify(st.expected), st.adjustId ?? null]).lastId;
+    },
+    endStint(id, end) { store.run('UPDATE stints SET ended_at = ?, end_json = ? WHERE id = ? AND ended_at IS NULL', [nowIso(), JSON.stringify(end || {}), id]); },
+    entriesSince(id) { return store.all('SELECT type, cash_delta, flag FROM entries WHERE deleted = 0 AND id > ?', [id]); },
+    maxEntryId() { return Number(store.get('SELECT COALESCE(MAX(id), 0) AS n FROM entries').n); },
     listEntries({ day, type = null }) {
       return store.all(`SELECT e.*, u.username AS user_name, pe.name AS person_name, b.name AS branch_name, d.name AS department_name, k.name AS bank_name
         FROM entries e JOIN users u ON u.id = e.user_id

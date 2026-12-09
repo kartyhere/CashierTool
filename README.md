@@ -21,6 +21,12 @@ All screenshots below use dummy data (invented names and amounts).
 - **Audit (A):** nothing is ever deleted. Cancelled entries (a short list, Enter for every detail), voucher versions compared side by side, the audit log with a chain check and Excel / PDF export, month close (a closed month never reopens) and gaps in voucher numbers.
 - **Settings (S, admin; an auditor may look):** limits and times, users (admin, cashier, auditor), hide notes and coins, lists, backups, voucher number format.
 
+### Start count (full day or half day)
+
+Each time you take over the desk, a pop-up asks you to count the drawer by note and coin. Before 12:00 (a setting) it is a full day and the count is today's opening; after 12:00 it is a half day from the cash the cashier left. The difference from the books is recorded as "Outside Cash Desk (start count)", not as your shortage, and your own work is reconciled from your count. Asked once per stint; the Tally check follows as an optional second step. In Day close, Alt+H hands back to the cashier without closing the day.
+
+![Half day start count](docs/screens/start-count-half-day.png)
+
 ### Audit rules
 
 - **No delete.** In Entries, Delete *cancels*: the entry stays, marked CANCELLED, and a separate cancellation entry dated today takes its amount, notes, balance and expense lines back out. A reason is required.
@@ -56,7 +62,7 @@ All screenshots below use dummy data (invented names and amounts).
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (132).
+- `npm test` runs the tests (138).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
 - `scripts/ui-smoke*.cjs` drive the real app with Playwright; `scripts/demo-shots.cjs` makes the screenshots above.

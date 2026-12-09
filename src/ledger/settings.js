@@ -10,6 +10,7 @@ const FIELDS = {
   deposit_float: ['Cash kept in the drawer after a deposit (₹)', 5000, 0, 1000000, 'int'],
   deposit_limit: ['Show the deposit banner at this much cash (₹)', 500000, 1000, 100000000, 'int'],
   deposit_banner_from: ['Deposit banner from (24 h, HH:MM)', '12:00', null, null, 'time'],
+  start_cutoff_time: ['Start count: opened before this time = full day, after = half day (24 h, HH:MM)', '12:00', null, null, 'time'],
   morning_check_time: ['Morning check from (24 h, HH:MM)', '09:15', null, null, 'time'],
   morning_repeat_minutes: ['Morning check repeats every (minutes)', 30, 1, 240, 'int'],
   idle_lock_minutes: ['Lock after idle (minutes)', 10, 1, 120, 'int'],

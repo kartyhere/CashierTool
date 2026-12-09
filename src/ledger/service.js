@@ -240,3 +240,4 @@ require('./reports').install(LedgerService);
 require('./settings').install(LedgerService);
 require('./fsc').install(LedgerService);
 require('./audit').install(LedgerService);
+require('./stint').install(LedgerService);

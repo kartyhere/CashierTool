@@ -13,6 +13,8 @@
     try { info = await api.day.info(day); } catch (e) { A.toast(e.message); A.gateway(); return; }
     const f = info.figures;
     const closed = info.state === 'closed';
+    let stint = null;
+    try { const st = await api.stint.status(); if (st.stint && info.day === info.today && !closed) stint = st.stint; } catch (e) { /* no start count */ }
 
     const days = [...new Set([...info.openDays, info.day, info.today])].sort();
     const daySel = h('select', { 'aria-label': 'Day', data: { field: '1' } }, days.map((d) => h('option', { value: d }, d + (info.openDays.includes(d) ? '' : d === info.today ? ' (today)' : ' (closed)'))));
@@ -77,6 +79,25 @@
       } catch (e) { error.textContent = e.message; } finally { busy = false; }
     }
 
+    // Hand back to the cashier (optional): count now; only my work since the start count is reconciled. A difference here is mine.
+    async function handBack() {
+      if (!stint) { A.toast('There is no start count today to hand back from'); return; }
+      error.textContent = '';
+      const payload = { counted: countedPieces(), remark: remark.value };
+      try {
+        const lines = [['Start count', F.inr(stint.startTotal)], ['Your receipts', F.inr(stint.receipts)], ['Your payments', F.inr(stint.payments)], ['Your deposits', F.inr(stint.deposits)], ['Should be in the drawer', F.inr(stint.expected)], ['Counted now', F.inr(countedTotal())]];
+        if (!await A.confirmDialog({ title: 'Hand back to the cashier?', text: 'The day stays open for the cashier. Next time you open the app you will be asked to count again.', lines, yesLabel: 'Hand back' })) return;
+        let r;
+        try { r = await api.stint.end(payload); } catch (e) {
+          if (e.code !== 'CONFIRM_DIFF') throw e;
+          if (!await A.confirmDialog({ title: 'Hand back with a difference?', text: e.message, yesLabel: 'Hand back anyway' })) return;
+          r = await api.stint.end({ ...payload, confirmDifferences: true });
+        }
+        A.toast(r.difference === 0 ? `Handed back: ${F.inr(r.countedTotal)}, matches your work` : `Handed back with ${F.inr(Math.abs(r.difference))} ${r.difference > 0 ? 'more' : 'less'}`);
+        A.gateway();
+      } catch (e) { error.textContent = e.message; }
+    }
+
     async function reopen() {
       if (!closed) return;
       if (!info.canReopen) { A.toast('Only an admin can reopen a closed day'); return; }
@@ -87,15 +108,21 @@
 
     const node = page({
       title: `Day close · ${info.day}${closed ? ' · CLOSED' : info.state === 'reopened' ? ' · REOPENED' : ''}`,
-      hints: closed ? ['Alt+R reopen (admin)', 'Esc back'] : ['Enter next', 'Alt+E fill counts from the books', 'Enter on the last: close', 'Esc back'],
+      hints: closed ? ['Alt+R reopen (admin)', 'Esc back'] : ['Enter next', 'Alt+E fill counts from the books', 'Enter on the last: close', ...(stint ? ['Alt+H hand back'] : []), 'Esc back'],
       body: [
-        h('div', { class: 'figures' }, [['Opening', f.opening], ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing (books)', info.expectedTotal]]
+        h('div', { class: 'figures' }, [['Opening', f.opening], ...(f.outside ? [['Outside Cash Desk (start count)', f.outside]] : []), ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing (books)', info.expectedTotal]]
           .map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, F.inr(v))))),
         h('div', { class: 'cols' },
           h('div', { class: 'block panel' }, h('h3', {}, 'Count the drawer'),
             h('label', { class: 'field' }, h('span', {}, 'Day'), daySel),
             h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, h('th', {}, 'Note / coin'), h('th', { class: 'n' }, 'Books'), h('th', { class: 'n' }, 'Counted'), h('th', { class: 'n' }, 'Difference'))), h('tbody', {}, rows)), live),
-          h('div', { class: 'block panel' }, h('h3', {}, closed ? 'Closed' : 'Tally and sign-off'),
+          h('div', { class: 'block panel' },
+            stint ? h('div', { class: 'stint' }, h('h3', {}, `Your ${stint.kind === 'full' ? 'full day' : 'half day'} since ${new Date(stint.startedAt).toLocaleTimeString('en-IN', { timeStyle: 'short' })}`),
+              h('div', { class: 'lines' }, [['Start count', stint.startTotal], ['Receipts', stint.receipts], ['Payments', stint.payments], ['Deposits', stint.deposits], ['Should be in the drawer', stint.expected]]
+                .map(([k, v]) => h('div', {}, h('span', {}, k), h('span', {}, F.inr(v))))),
+              h('p', { class: 'hint' }, 'Cashier back? Count above and press Alt+H to hand back without closing the day.'),
+              h('div', { class: 'row card' }, h('button', { type: 'button', on: { click: handBack } }, 'Hand back (Alt+H)'))) : null,
+            h('h3', {}, closed ? 'Closed' : 'Tally and sign-off'),
             h('label', { class: 'field' }, h('span', {}, 'Tally cash balance (₹, optional)'), tally),
             h('label', { class: 'field' }, h('span', {}, 'Remark (optional)'), remark), error,
             closed ? h('p', { class: 'lede' }, `Closed ${new Date(info.closed.at).toLocaleString('en-IN')}. Counted ${F.inr(info.closed.counted.total)}.`)
@@ -108,6 +135,7 @@
       hotkeys: {
         'Alt+E': () => { if (closed) return true; for (const d of DENOMS) counted[d.id].value = expectedAt[d.id] ? String(expectedAt[d.id]) : ''; update(); return true; },
         'Alt+R': () => { reopen(); return true; },
+        'Alt+H': () => { handBack(); return true; },
       },
     });
     (closed ? daySel : counted[DENOMS[0].id]).focus();

@@ -108,6 +108,8 @@ function install(LedgerService) {
       this.repo.saveDayClose({ day, userId: s.userId, remark, tallyBalance: tally,
         counted: { pieces: counted, total: cmp.countedTotal },
         expected: { pieces: expected, total: cmp.expectedTotal, figures: { ...books, closing: books.closing - cmp.diffTotal } } });
+      const stint = this.repo.openStint();                       // the day close ends today's start count
+      if (stint && stint.day <= day) this.repo.endStint(stint.id, { dayClose: day, countedTotal: cmp.countedTotal });
       this.repo.audit({ userId: s.userId, action: 'day_close', table: 'day_closes', after: { day, expected: cmp.expectedTotal, counted: cmp.countedTotal, diff: cmp.diffTotal, tally } });
       const closing = cmp.countedTotal;
       return { day, expectedTotal: cmp.expectedTotal, countedTotal: cmp.countedTotal, adjustment: cmp.diffTotal, adjustId, tallyDifference: tally === null ? null : closing - tally };
@@ -155,7 +157,7 @@ function install(LedgerService) {
     const f = figures(this.repo.entryDeltas(), lastDay);
     return {
       due, lastDay, closedDay: this.repo.dayIsClosed(lastDay),
-      opening: f.opening, receipts: f.receipts, outgo: f.payments + f.deposits, payments: f.payments, deposits: f.deposits, closing: f.closing,
+      opening: f.opening, outside: f.outside, receipts: f.receipts, outgo: f.payments + f.deposits, payments: f.payments, deposits: f.deposits, closing: f.closing,
     };
   };
 

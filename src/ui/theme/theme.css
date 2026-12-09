@@ -181,3 +181,8 @@ tr.changed td { font-weight: 700; }
 tr.changed td:last-child { color: var(--danger); }
 .panel .lines > div { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .panel .lines > div > span:first-child { color: var(--muted); font-family: 'Geist Mono', ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; padding-top: 3px; }
+/* start count dialog: a full count grid */
+.dialog.wide { max-width: 560px; max-height: calc(100vh - 48px); overflow-y: auto; overflow-x: hidden; }
+.dialog.wide .grid td, .dialog.wide .grid th { padding-top: 4px; padding-bottom: 4px; }
+.stint { margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.stint .row.card { margin-top: 12px; }

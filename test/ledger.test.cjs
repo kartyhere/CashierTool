@@ -136,5 +136,7 @@ test('day figures are pure and add up', () => {
     { day: '2026-11-17', type: 'bank_deposit', cash_delta: -300 },
     { day: '2026-11-18', type: 'cash_in', cash_delta: 9999 },
   ];
-  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, receipts: 500, payments: 120, deposits: 300, closing: 880 });
+  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: 0, receipts: 500, payments: 120, deposits: 300, closing: 880 });
+  rows.push({ day: '2026-11-17', type: 'count_adjust', cash_delta: -150, flag: 'outside_start' });
+  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: -150, receipts: 500, payments: 120, deposits: 300, closing: 730 });
 });

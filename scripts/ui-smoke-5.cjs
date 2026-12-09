@@ -65,7 +65,14 @@ async function launch(userData, offset = 0) {
   ({ app, page } = await launch(userData, t.getTime() - Date.now()));
   await page.waitForSelector('input#u');
   await page.fill('#u', 'karthik'); await page.fill('#p', '1234'); await page.keyboard.press('Enter');
-  await page.waitForSelector('.overlay h2');
+  // first the start count (before 12:00: a full day); counted as the books stand
+  await page.waitForSelector('text=Full day: count the cash');
+  const rows = (await page.evaluate(() => window.cashdesk.dashboard.get())).drawer.rows;
+  for (const r of rows) if (r.qty) await page.fill(`.overlay input[data-denom="${r.id}"]`, String(r.qty));
+  await page.focus('.overlay input[data-denom="C1"]'); await page.keyboard.press('Enter');
+  await toast(page, 'matches the books');
+  // then the morning check (Tally), the optional second step
+  await page.waitForFunction(() => /Morning check/.test(document.querySelector('.overlay h2')?.textContent || ''));
   assert.match(await text(page, '.overlay'), /Morning check/);
   assert.match(await text(page, '.overlay'), /7,905/);
   await shot(page, 'p4-morning');

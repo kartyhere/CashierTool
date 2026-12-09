@@ -45,7 +45,7 @@
     const rows = data.entries.map((e) => h('tr', { tabindex: '0', class: e.deleted || e.cancelled ? 'gone' : '', data: { menuItem: '1', id: String(e.id), deleted: e.deleted ? '1' : '' } },
       h('td', {}, timeOf(e.at)),
       h('td', {}, TYPES[e.type] || e.type, e.deleted ? h('span', { class: 'tag' }, 'deleted before audit') : null, e.cancelled ? h('span', { class: 'tag' }, 'cancelled') : null,
-        e.reversesId ? h('span', { class: 'tag' }, 'cancellation') : null, e.flag === 'outside_limit' ? h('span', { class: 'tag' }, 'over limit') : null,
+        e.reversesId ? h('span', { class: 'tag' }, 'cancellation') : null, e.flag === 'outside_limit' ? h('span', { class: 'tag' }, 'over limit') : null, e.flag === 'outside_start' ? h('span', { class: 'tag' }, 'start count · outside Cash Desk') : null, e.flag === 'handback' ? h('span', { class: 'tag' }, 'hand back') : null,
         e.type === 'voucher' && !e.deleted && !e.cancelled && !e.reversesId && !e.lines.length ? h('span', { class: 'tag' }, 'not split') : null,
         e.parts ? h('span', { class: 'tag' }, `${e.parts.length} vouchers`) : null, e.versions > 1 ? h('span', { class: 'tag' }, `edited ×${e.versions - 1}`) : null),
       h('td', {}, detail(e), h('div', { class: 'lede' }, piecesText(e.pieces))),
@@ -57,7 +57,7 @@
       hints: data.auditor ? ['← → change day', '↑ ↓ choose an entry', 'Enter full details', 'H versions', 'Esc back']
         : ['← → change day', '↑ ↓ choose an entry', 'Enter full details', 'E edit a voucher', 'H versions', 'Delete cancel', 'Esc back'],
       body: [
-        h('div', { class: 'figures' }, [['Opening', f.opening], ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing', f.closing]]
+        h('div', { class: 'figures' }, [['Opening', f.opening], ...(f.outside ? [['Outside Cash Desk (start count)', f.outside]] : []), ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing', f.closing]]
           .map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, F.inr(v))))),
         h('div', { class: 'block panel' },
           rows.length

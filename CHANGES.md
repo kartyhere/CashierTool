@@ -1,5 +1,18 @@
 # Cash Desk changes
 
+## 0.17.0 — Start count: full day or half day
+The regular cashier also pays and receives cash outside Cash Desk, so the drawer can no longer be expected to follow on from the last closing.
+- **Start count pop-up.** Each time you take over the desk, the app asks you to count the drawer by note and coin.
+  - Opened **before 12:00**: a **full day**. The count is today's opening.
+  - Opened **after 12:00**: a **half day**, from the cash the cashier left.
+  - The cut-off is a setting: Settings → General → "Start count".
+- **Not your shortage.** The difference between the books and your count is recorded on its own line, "Outside Cash Desk (start count)", as a count adjustment flagged as changes made outside Cash Desk. It shows on the menu, in Entries, Day close and the morning check, and in the audit log (start_count). Your own work is reconciled from your count.
+- **Asked once per stint.** Closing and reopening the app does not ask again. It asks again only after a hand back or the next day. "Later" waits 10 minutes. An auditor is never asked, and the day the opening count is entered is not asked either.
+- **Days nobody closed.** Earlier days left open (the cashier came back, nobody counted at the end) are closed by the start count as the books stand. Any difference shows in your count.
+- **Tally check.** The morning Tally check is now the optional second step, after the count.
+- **Hand back (optional).** In Day close, a panel shows your stint: start count, your receipts, payments and deposits, and what should be in the drawer. Count, then Alt+H hands back without closing the day. A difference at hand back is yours, and is recorded as "hand back". Closing the day also ends the stint.
+- Database version 7: a `stints` table (never deleted).
+
 ## 0.16.1 — Cash brought by the person comes after all the vouchers
 - The "Cash brought by the person" box no longer sits beside Voucher 1. It appears only after the voucher list ends (Enter on the empty next voucher box, which then goes away). Enter on it, empty or filled, shows the payout choices. Backspace on it, empty, goes back to the last voucher.
 - The total line shows the result as you type: total of all vouchers, and with cash brought, what the drawer pays (total + brought) and what comes back.
