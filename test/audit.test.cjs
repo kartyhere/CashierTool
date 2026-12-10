@@ -226,3 +226,29 @@ test('contra entries: each own bank account has its own series; the number regis
   const rep = a.ledger.seriesRegisterReport({ series: 'all' });
   assert.equal(rep.sections.length, 2); assert.equal(rep.sections[1].rows.length, 8);
 });
+
+test('audit log line: before and after as fields, a short summary of what changed', async () => {
+  const { auditChanges } = require('../src/ledger/audit');
+  const c = auditChanges(JSON.stringify({ lines: [{ type: 'Fuel', amount: 300 }], remark: 'old' }), JSON.stringify({ lines: [{ type: 'Fuel', amount: 200 }], remark: 'split corrected', version: 2 }));
+  assert.equal(c.kind, 'changed');
+  assert.deepEqual(c.rows.filter((r) => r.changed).map((r) => r.field), ['Lines', 'Remark', 'Version']);
+  assert.match(c.summary, /^Lines: .*Remark: old → split corrected/);
+  const n = auditChanges(null, JSON.stringify({ name: 'Ravi', pass_hash: 'secret' }));
+  assert.equal(n.kind, 'new'); assert.deepEqual(n.rows.map((r) => r.field), ['Name']);
+  const a = await ready();
+  a.person('Ravi');
+  const last = a.ledger.auditLog().rows[0];
+  assert.match(last.summary, /Ravi/);
+  const full = a.ledger.auditLine({ id: last.id });
+  assert.equal(full.kind, 'new'); assert.ok(full.rows.some((r) => r.after === 'Ravi'));
+});
+
+test('audit log: a cancellation line shows what was cancelled and the cancellation apart', async () => {
+  const a = await ready();
+  const c = a.ledger.saveCashIn({ source: 'customer', pieces: { N100: 2 } });
+  a.ledger.cancelEntry({ id: c.id, reason: 'entered twice' });
+  const row = a.ledger.auditLog().rows[0];
+  assert.match(row.summary, /Reason: entered twice/);
+  const full = a.ledger.auditLine({ id: row.id });
+  assert.equal(full.kind, 'apart'); assert.ok(full.before.some((r) => r.field === 'Cash delta'));
+});

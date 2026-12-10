@@ -70,7 +70,15 @@ const api = (page, fn, arg) => page.evaluate(fn, arg);
   // audit log with the chain check
   await page.keyboard.press('l'); await page.waitForSelector('text=Chain check passed');
   assert.match(await page.textContent('.page'), /Entry cancelled/);
+  assert.match(await page.textContent('table.auditlog'), /Remark: .*→ split corrected/, 'what changed shows in the list');
   await shot(page, 'a5-audit-log');
+  // Enter on a line: every field before and after, on its own page; Esc back to the same line
+  const lineId = await page.evaluate(() => { const r = [...document.querySelectorAll('table.auditlog tbody tr')].find((t) => /Voucher edited/.test(t.textContent)); r.focus(); return r.dataset.id; });
+  await page.keyboard.press('Enter'); await page.waitForSelector('text=Audit log · line');
+  assert.match(await page.textContent('.page'), /CHANGED/); assert.match(await page.textContent('.page'), /split corrected/);
+  await shot(page, 'a5b-audit-line');
+  await page.keyboard.press('Escape'); await page.waitForSelector('text=Chain check passed');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.id), lineId);
   await page.keyboard.press('Escape'); await page.waitForSelector('text=Voucher number gaps');
   await page.keyboard.press('m'); await page.waitForSelector('text=Audit · Month close');
   assert.match(await page.textContent('.page'), /NEVER reopens/);

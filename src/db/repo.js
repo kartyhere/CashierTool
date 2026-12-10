@@ -307,6 +307,7 @@ function createRepo(store) {
       }
       return { ok: true, lines: n, brokenAt: null };
     },
+    auditRow(id) { return store.get('SELECT a.*, u.username AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.id = ?', [id]); },
     auditRows({ from = null, to = null, userId = null, action = null, limit = 2000 } = {}) {
       return store.all(`SELECT a.*, u.username AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
         WHERE (? IS NULL OR substr(a.at, 1, 10) >= ?) AND (? IS NULL OR substr(a.at, 1, 10) <= ?) AND (? IS NULL OR a.user_id = ?) AND (? IS NULL OR a.action LIKE ?)

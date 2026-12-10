@@ -207,3 +207,14 @@ table.register td:nth-child(6), table.register td:nth-child(11) { white-space: n
 .dialog .row button:focus, .dialog .row button.primary:focus { background: var(--fill); color: var(--ink); border-color: var(--fill); outline: 2px solid var(--brand); outline-offset: 2px; }
 .dialog .row button:hover:not(:focus):not(:disabled) { background: transparent; color: var(--text); border-color: var(--text); }
 .dialog .keys { margin-top: 10px; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
+/* filter bars (audit log): boxes and buttons on one line, all the same height, wrapping on a narrow window */
+.filterbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+.filterbar .field { margin: 0; }
+.filterbar input, .filterbar select, .filterbar button { height: 44px; box-sizing: border-box; }
+.filterbar-buttons { display: flex; gap: 8px; align-items: end; grid-column: span 2; }
+.filterbar-buttons button { flex: 1; white-space: nowrap; }
+/* audit log tables: short columns stay on one line, long text wraps instead of pushing the table wider */
+table.auditlog { width: 100%; table-layout: auto; }
+table.auditlog td.nowrap { white-space: nowrap; }
+table.auditlog td.wraps { white-space: normal; overflow-wrap: anywhere; word-break: break-word; min-width: 240px; }
+table.auditlog td { vertical-align: top; }

@@ -1,5 +1,11 @@
 # Cash Desk changes
 
+## 0.21.2 — Audit log you can read
+- **The list:** a new "What changed" column says in words what each line did ("Remark: — → split corrected; Version: — → 2", "Name: Ravi Kumar; Department: Sales"). Long text wraps inside its column instead of pushing the table off the screen. Dates and short columns stay on one line.
+- **The filter bar:** From, To, User, Action and the Show / Excel / PDF buttons now sit on one line at the same height, and wrap neatly on a narrow window.
+- **Enter on a line** opens a full page instead of the small box that squeezed raw data: every field with Before and After side by side, changed ones marked CHANGED. A cancellation shows what was cancelled and the cancellation in two separate tables. Esc goes back to the same line.
+- The Excel and PDF exports have the "What changed" column too, with local times.
+
 ## 0.21.1 — Confirmation boxes: you can see which answer is chosen
 - **Fixed:** in confirmation boxes ("Leave this voucher?" and all the others), the main button was filled when it was NOT chosen, and the other one was filled when it WAS chosen. After pressing → both looked the same, so you could not tell what Enter would do.
 - Now only the chosen button is filled, with a blue ring. The other is an outline, and the mouse hovering over a button no longer fills it.

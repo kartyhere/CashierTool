@@ -105,27 +105,50 @@
     const inBox = () => Boolean(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.field);
     const exp = async (format) => { try { const x = await api.audit.exportLog({ ...current(), format }); if (!x.cancelled) A.toast(`Saved ${x.path}`); } catch (e) { A.toast(e.message); } return true; };
     const chk = r.check;
-    const rows = r.rows.map((x) => h('tr', { tabindex: '0', data: { menuItem: '1', id: String(x.id) } }, h('td', { class: 'n' }, String(x.id)), h('td', {}, when(x.at)), h('td', {}, x.user || '—'),
-      h('td', {}, x.label), h('td', {}, x.table ? `${x.table} ${x.rowId ?? ''}` : '')));
+    const rows = r.rows.map((x) => h('tr', { tabindex: '0', data: { menuItem: '1', id: String(x.id) } }, h('td', { class: 'n' }, String(x.id)), h('td', { class: 'nowrap' }, when(x.at)), h('td', {}, x.user || '—'),
+      h('td', {}, x.label), h('td', { class: 'nowrap' }, x.table ? `${x.table} ${x.rowId ?? ''}` : ''), h('td', { class: 'wraps' }, x.summary || '')));
     const node = page({
-      title: `Audit · Audit log · ${r.rows.length} line${r.rows.length === 1 ? '' : 's'}`, hints: ['Enter in a box: filter', '↑ ↓ choose a line, Enter: before and after', 'X Excel', 'P PDF', 'Esc back'],
+      title: `Audit · Audit log · ${r.rows.length} line${r.rows.length === 1 ? '' : 's'}`, hints: ['Enter in a box: filter', '↑ ↓ choose a line, Enter: every field before and after', 'X Excel', 'P PDF', 'Esc back'],
       body: [
         h('div', { class: `banner${chk.ok ? '' : ' bad'}` }, chk.ok ? `Chain check passed: all ${chk.lines} lines are as they were written.` : `CHAIN BROKEN at line ${chk.brokenAt}: ${chk.why}. The data file was changed outside Cash Desk.`),
-        h('div', { class: 'block panel', style: 'display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto auto auto;gap:12px;align-items:end' }, h('label', { class: 'field' }, h('span', {}, 'From'), from), h('label', { class: 'field' }, h('span', {}, 'To'), to),
+        h('div', { class: 'block panel filterbar' }, h('label', { class: 'field' }, h('span', {}, 'From'), from), h('label', { class: 'field' }, h('span', {}, 'To'), to),
           h('label', { class: 'field' }, h('span', {}, 'User'), user), h('label', { class: 'field' }, h('span', {}, 'Action'), action),
-          h('button', { class: 'primary', type: 'button', on: { click: run } }, 'Show'), h('button', { type: 'button', on: { click: () => exp('xlsx') } }, 'Excel (X)'), h('button', { type: 'button', on: { click: () => exp('pdf') } }, 'PDF (P)')),
-        h('div', { class: 'block panel' }, table([['No', 1], ['When'], ['User'], ['Action'], ['Row']], rows, 'No lines for these filters.'))],
+          h('div', { class: 'filterbar-buttons' }, h('button', { class: 'primary', type: 'button', on: { click: run } }, 'Show'), h('button', { type: 'button', on: { click: () => exp('xlsx') } }, 'Excel (X)'), h('button', { type: 'button', on: { click: () => exp('pdf') } }, 'PDF (P)'))),
+        h('div', { class: 'block panel' }, h('div', { class: 'table-wrap' }, table([['No', 1], ['When'], ['User'], ['Action'], ['Row'], ['What changed']], rows, 'No lines for these filters.')))],
     });
+    node.querySelector('table') && node.querySelector('table').classList.add('auditlog');
     A.show(node);
-    const show = async () => {
+    const show = () => {
       const d = focused(); if (!d.id) return false;
-      const x = r.rows.find((y) => String(y.id) === d.id);
-      await A.confirmDialog({ title: `${x.label} · line ${x.id}`, text: `${when(x.at)} · ${x.user || 'no user'}`, lines: [['Before', x.before || '—'], ['After', x.after || '—']], yesLabel: 'OK' });
+      line(Number(d.id), (lid) => log({ ...current(), focusId: lid }));
       return true;
     };
     Keys.setScreen({ root: node, menu: { root: node }, onEsc: open, onSubmit: run,
-      hotkeys: { Enter: () => (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.field ? run() : (show(), true)), x: () => (inBox() ? false : exp('xlsx')), X: () => (inBox() ? false : exp('xlsx')), p: () => (inBox() ? false : exp('pdf')), P: () => (inBox() ? false : exp('pdf')) } });
-    Keys.focusFirst(node.querySelector('tbody') || node);
+      hotkeys: { Enter: () => (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.field ? run() : show()), x: () => (inBox() ? false : exp('xlsx')), X: () => (inBox() ? false : exp('xlsx')), p: () => (inBox() ? false : exp('pdf')), P: () => (inBox() ? false : exp('pdf')) } });
+    const back = filter && filter.focusId ? node.querySelector(`tr[data-id="${filter.focusId}"]`) : null;
+    if (back) back.focus(); else Keys.focusFirst(node.querySelector('tbody') || node);
+  }
+
+  // One log line on its own page: every field, before and after side by side, changed rows marked. Esc goes back.
+  async function line(id, back) {
+    let x;
+    try { x = await api.audit.line(id); } catch (e) { A.toast(e.message); return; }
+    const two = x.kind === 'changed';
+    const head = two ? [['Field'], ['Before'], ['After'], ['']] : [['Field'], [x.kind === 'removed' ? 'Before' : 'Value']];
+    const rows = x.rows.map((r) => h('tr', { class: r.changed ? 'changed' : '' }, h('td', { class: 'nowrap' }, r.field),
+      two ? [h('td', { class: 'wraps' }, r.before), h('td', { class: 'wraps' }, r.after), h('td', {}, r.changed ? 'CHANGED' : '')] : h('td', { class: 'wraps' }, x.kind === 'removed' ? r.before : r.after)));
+    const node = page({
+      title: `Audit log · line ${x.id} · ${x.label}`, hints: ['Esc back to the log'],
+      body: [h('div', { class: 'figures' }, h('div', {}, h('span', {}, 'When'), h('b', {}, when(x.at))), h('div', {}, h('span', {}, 'User'), h('b', {}, x.user || '—')),
+        h('div', {}, h('span', {}, 'Action'), h('b', {}, x.label)), h('div', {}, h('span', {}, 'Row'), h('b', {}, x.table ? `${x.table} ${x.rowId ?? ''}` : '—'))),
+        ...(x.kind === 'apart'
+          ? [['Before', x.before], ['After', x.after]].map(([t, list]) => h('div', { class: 'block panel' }, h('h3', {}, t), h('div', { class: 'table-wrap' },
+            table([['Field'], ['Value']], list.map((r) => h('tr', {}, h('td', { class: 'nowrap' }, r.field), h('td', { class: 'wraps' }, r.value))), 'Nothing recorded.'))))
+          : [h('div', { class: 'block panel' }, h('div', { class: 'table-wrap' }, table(head, rows, 'Nothing was recorded for this line.')))])],
+    });
+    node.querySelectorAll('table').forEach((t) => t.classList.add('auditlog'));
+    A.show(node);
+    Keys.setScreen({ root: node, onEsc: () => back(id) });
   }
 
   // ---- month close ----
@@ -172,5 +195,5 @@
     Keys.focusFirst(node);
   }
 
-  window.CashDeskScreens.audit = { open, detail, versions };
+  window.CashDeskScreens.audit = { open, detail, versions, line };
 })();

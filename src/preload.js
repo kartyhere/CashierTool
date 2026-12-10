@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('cashdesk', {
   stint: { status: () => call('stint.status'), start: (counted) => call('stint.start', { counted }), end: (data) => call('stint.end', data) },
   audit: {
     cancelled: (filter) => call('cancelled.list', filter || {}), months: () => call('months.list'), closeMonth: (month) => call('month.close', { month }),
-    log: (filter) => call('audit.log', filter || {}), check: () => call('audit.check'), exportLog: (data) => call('audit.export', data),
+    log: (filter) => call('audit.log', filter || {}), line: (id) => call('audit.line', { id }), check: () => call('audit.check'), exportLog: (data) => call('audit.export', data),
     serial: (series) => call('serial.get', { series: series || 'voucher' }), serials: () => call('serial.list'),
     register: (filter) => call('register.list', filter || {}), exportRegister: (data) => call('register.export', data), saveSerial: (data) => call('serial.save', data), gaps: () => call('serial.gaps'),
   },

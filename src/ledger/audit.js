@@ -37,6 +37,36 @@ function numbersLabel(list) {
   const consecutive = serials.every((x, i) => i === 0 || Number(/(\d+)$/.exec(x)[1]) === Number(/(\d+)$/.exec(serials[i - 1])[1]) + 1);
   return consecutive ? `${first}–${tail}` : serials.join(', ');
 }
+// Before / after of an audit line as a list of fields, so it can be read as a table, not as raw JSON.
+const fieldWord = (k) => String(k).replace(/_json$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+// Plain words for a value: lists of records read "type Courier, amount 300 | …", ids and empty values left out.
+const plainPairs = (o) => Object.entries(o).filter(([k, x]) => x !== null && x !== undefined && x !== '' && !/(^id$|Id$|_id$|^sort$)/.test(k))
+  .map(([k, x]) => `${fieldWord(k).toLowerCase()} ${x && typeof x === 'object' ? JSON.stringify(x) : x}`).join(', ');
+const valueText = (v) => (v === null || v === undefined ? '' : Array.isArray(v)
+  ? v.map((x) => (x && typeof x === 'object' ? plainPairs(x) : String(x))).join(' | ')
+  : typeof v === 'object' ? plainPairs(v) : String(v));
+function auditChanges(beforeJson, afterJson) {
+  const parse = (j) => { if (!j) return null; try { const v = JSON.parse(j); return v && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }; } catch { return { value: j }; } };
+  let b = parse(beforeJson); const a = parse(afterJson);
+  const hide = (k) => ['pass_hash', 'hash'].includes(k);
+  const listOf = (o) => Object.keys(o || {}).filter((k) => !hide(k)).map((k) => ({ field: fieldWord(k), value: valueText(o[k]) })).filter((r) => r.value !== '');
+  const cut = (t) => (t.length > 40 ? `${t.slice(0, 39)}…` : t);
+  // before and after describe different things (e.g. a cancellation: the entry, then the cancellation): shown apart
+  if (b && a && Object.keys(a).filter((k) => k in b).length * 2 < Object.keys(a).length) {
+    const after = listOf(a);
+    return { kind: 'apart', before: listOf(b), after, rows: [], summary: after.slice(0, 4).map((r) => `${r.field}: ${cut(r.value)}`).join('; ') };
+  }
+  const keys = [...new Set([...Object.keys(b || {}), ...Object.keys(a || {})])].filter((k) => !hide(k));
+  const rows = keys.map((k) => {
+    const x = b ? valueText(b[k]) : ''; const y = a ? valueText(a[k]) : '';
+    return { field: fieldWord(k), before: x, after: y, changed: Boolean(b && a) && x !== y };
+  }).filter((r) => r.before !== '' || r.after !== '');
+  const changed = rows.filter((r) => r.changed);
+  const summary = b && a
+    ? (changed.length ? changed.slice(0, 3).map((r) => `${r.field}: ${cut(r.before) || '—'} → ${cut(r.after) || '—'}`).join('; ') + (changed.length > 3 ? `; +${changed.length - 3} more` : '') : 'no change in the fields')
+    : rows.slice(0, 4).map((r) => `${r.field}: ${cut(a ? r.after : r.before)}`).join('; ') + (rows.length > 4 ? '; …' : '');
+  return { rows, summary, kind: b && a ? 'changed' : a ? 'new' : b ? 'removed' : 'none' };
+}
 const SOURCE_WORD = { customer: 'Customer', branch: 'Branch', department: 'Department', bank_withdrawal: 'Bank withdrawal', other: 'Other' };
 
 function install(LedgerService) {
@@ -390,9 +420,18 @@ function install(LedgerService) {
     if (action !== null && (typeof action !== 'string' || action.length > 40)) throw new UserError('The action filter is not valid.');
     const rows = this.repo.auditRows({ from: from || null, to: to || null, userId: userId || null, action: action ? action.trim() : null }).map((r) => ({
       id: Number(r.id), at: r.at, user: r.user_name || '', action: r.action, label: ACTION_LABEL[r.action] || r.action.replace(/_/g, ' '),
-      table: r.table_name, rowId: r.row_id, before: r.before_json, after: r.after_json,
+      table: r.table_name, rowId: r.row_id, before: r.before_json, after: r.after_json, summary: auditChanges(r.before_json, r.after_json).summary,
     }));
     return { rows, users: this.repo.usersAll().map((u) => ({ id: u.id, username: u.username, role: u.role })), check: this.repo.verifyAudit() };
+  };
+  // One log line in full: every field, before and after side by side, changed ones marked.
+  P.auditLine = function ({ id: lineId } = {}) {
+    this.auth.requireSession();
+    needId(lineId, 'a log line');
+    const r = this.repo.auditRow(lineId);
+    if (!r) throw new UserError('That log line was not found.');
+    const c = auditChanges(r.before_json, r.after_json);
+    return { id: Number(r.id), at: r.at, user: r.user_name || '', label: ACTION_LABEL[r.action] || r.action.replace(/_/g, ' '), action: r.action, table: r.table_name, rowId: r.row_id, kind: c.kind, rows: c.rows, before: c.before || null, after: c.after || null };
   };
   P.auditCheck = function () { this.auth.requireSession(); return this.repo.verifyAudit(); };
   // The same rows as tables for PDF / Excel (the shape every report uses).
@@ -401,9 +440,9 @@ function install(LedgerService) {
     const col = (key, label, kind = 'text') => ({ key, label, kind });
     const check = r.check.ok ? `Chain intact (${r.check.lines} lines)` : `CHAIN BROKEN at line ${r.check.brokenAt}: ${r.check.why}`;
     return { title: 'Audit log', subtitle: `${filters.from || 'start'} to ${filters.to || 'today'} · ${check}`, fileName: `AuditLog-${this.today()}`,
-      sections: [{ heading: null, columns: [col('id', 'No', 'int'), col('at', 'When (UTC)'), col('user', 'User'), col('label', 'Action'), col('row', 'Row'), col('before', 'Before'), col('after', 'After')],
-        rows: r.rows.map((x) => ({ id: x.id, at: x.at.replace('T', ' ').slice(0, 19), user: x.user, label: x.label, row: x.table ? `${x.table} ${x.rowId ?? ''}` : '', before: (x.before || '').slice(0, 300), after: (x.after || '').slice(0, 300) })) }] };
+      sections: [{ heading: null, columns: [col('id', 'No', 'int'), col('at', 'When'), col('user', 'User'), col('label', 'Action'), col('row', 'Row'), col('summary', 'What changed'), col('before', 'Before'), col('after', 'After')],
+        rows: r.rows.map((x) => ({ id: x.id, at: new Date(x.at).toLocaleString('en-IN'), user: x.user, label: x.label, row: x.table ? `${x.table} ${x.rowId ?? ''}` : '', summary: x.summary, before: (x.before || '').slice(0, 300), after: (x.after || '').slice(0, 300) })) }] };
   };
 }
 
-module.exports = { install, fyOf, serialText, numbersLabel, CANCELLABLE, REGISTER_COLUMNS };
+module.exports = { install, fyOf, serialText, numbersLabel, auditChanges, CANCELLABLE, REGISTER_COLUMNS };

@@ -16,7 +16,7 @@ const THEMES = ['dark', 'light'];
 const AUDITOR_OK = new Set(['app.info', 'appearance.get', 'appearance.set', 'auth.status', 'auth.setup', 'auth.signIn', 'auth.signOut', 'auth.lock', 'auth.unlock',
   'auth.changePassword', 'auth.touch', 'dashboard.get', 'entries.list', 'entry.detail', 'entry.versions', 'people.search', 'people.history', 'tally.list', 'day.info',
   'morning.status', 'report.list', 'report.run', 'report.export', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
-  'users.list', 'denominations.list', 'lists.get', 'cancelled.list', 'months.list', 'audit.log', 'audit.check', 'audit.export', 'serial.get', 'serial.gaps', 'stint.status', 'serial.list', 'register.list', 'register.export']);
+  'users.list', 'denominations.list', 'lists.get', 'cancelled.list', 'months.list', 'audit.log', 'audit.check', 'audit.export', 'serial.get', 'serial.gaps', 'stint.status', 'audit.line', 'serial.list', 'register.list', 'register.export']);
 
 function describe(error, log) {
   if (error instanceof UserError) {
@@ -79,6 +79,7 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   });
   handle('audit.log', 'unlocked', (p) => ledger.auditLog(p));
   handle('audit.check', 'unlocked', () => ledger.auditCheck());
+  handle('audit.line', 'unlocked', (p) => ledger.auditLine(p));
   handle('audit.export', 'unlocked', async (p) => {
     const format = p.format;
     if (format !== 'pdf' && format !== 'xlsx') throw new UserError('Choose PDF or Excel.');
