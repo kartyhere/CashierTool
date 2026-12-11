@@ -1,0 +1,54 @@
+name: Clean up old builds
+
+# Keeps only the newest 3 builds (workflow runs and their artifacts) so Actions storage stays small.
+# Releases and their files are never touched.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-old-builds
+  cancel-in-progress: true
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete builds older than the newest 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: 3
+          SELF: .github/workflows/cleanup-old-builds.yml
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/actions/runs?per_page=100" \
+            --jq '.workflow_runs[] | [.id, (.path | split("@")[0]), .status, .created_at] | @tsv' > runs.tsv
+
+          # Builds are every run except this cleanup workflow's own, newest first.
+          awk -F'\t' -v s="$SELF" '$2 != s' runs.tsv | sort -t$'\t' -k4,4r > builds.tsv
+          head -n "$KEEP" builds.tsv | cut -f1 > keep.txt
+          tail -n +"$((KEEP + 1))" builds.tsv | awk -F'\t' '$3 == "completed" { print $1 }' > old.txt
+          # Older runs of this cleanup workflow go too.
+          awk -F'\t' -v s="$SELF" -v me="$GITHUB_RUN_ID" '$2 == s && $1 != me && $3 == "completed" { print $1 }' runs.tsv >> old.txt
+
+          while read -r id; do
+            gh api -X DELETE "repos/$REPO/actions/runs/$id" --silent < /dev/null || echo "Could not delete run $id"
+          done < old.txt
+
+          # Artifacts that do not belong to a kept build.
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | [.id, (.workflow_run.id // 0)] | @tsv' > artifacts.tsv
+          deleted_artifacts=0
+          while IFS=$'\t' read -r aid rid; do
+            if ! grep -qx "$rid" keep.txt; then
+              gh api -X DELETE "repos/$REPO/actions/artifacts/$aid" --silent < /dev/null || echo "Could not delete artifact $aid"
+              deleted_artifacts=$((deleted_artifacts + 1))
+            fi
+          done < artifacts.tsv
+
+          echo "Kept $(wc -l < keep.txt) builds. Deleted $(wc -l < old.txt) old runs and $deleted_artifacts artifacts."
