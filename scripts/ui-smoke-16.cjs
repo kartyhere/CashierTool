@@ -56,7 +56,7 @@ const shot = (page, n) => page.screenshot({ path: path.join(out, n + '.png') });
   assert.match(fs.readdirSync(exportDir)[0], /NumberRegister.*\.xlsx$/);
   // Enter on a row: the entry in full
   await page.focus('table.register tbody tr[data-id]'); await page.keyboard.press('Enter');
-  await page.waitForSelector('text=Entry in full'); await page.keyboard.press('Escape'); await page.waitForSelector('text=Number register ·');
+  await page.waitForSelector('text=Entry ·'); await page.keyboard.press('Escape'); await page.waitForSelector('text=Number register ·');
   await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   // Settings → Numbering: a panel per series, contra per bank
   await page.keyboard.press('s'); await page.waitForSelector('text=Settings ·'); await page.keyboard.press('Alt+6');

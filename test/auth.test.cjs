@@ -62,8 +62,7 @@ test('idle lock, unlock, and attempted names are never stored', async () => {
   try { a.auth.signIn({ username: 'SECRET-TYPED-NAME', password: 'x' }); } catch {}
   const dump = JSON.stringify(a.store.all('SELECT * FROM audit_log')) + JSON.stringify(a.store.all('SELECT * FROM settings'));
   assert.ok(!dump.includes('SECRET-TYPED-NAME'));
-  const actions = a.store.all('SELECT action FROM audit_log').map((r) => r.action);
-  for (const x of ['setup', 'idle_lock', 'unlock_failed', 'unlock', 'signin_failed']) assert.ok(actions.includes(x), x);
+  assert.equal(a.store.all('SELECT * FROM audit_log').length, 0, 'the audit log is no longer written (0.22)');
 });
 
 test('change password', async () => {

@@ -24,3 +24,4 @@ jobs:
           name: Cash-Desk-portable
           path: dist/Cash-Desk-*-portable.exe
           if-no-files-found: error
+          retention-days: 5

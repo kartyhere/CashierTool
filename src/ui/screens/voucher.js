@@ -69,7 +69,7 @@
       digits(g, 6); digits(b, 6);
       g.addEventListener('input', updateLive); b.addEventListener('input', updateLive);
       giveIn[d.id] = g; backIn[d.id] = b; stockCell[d.id] = h('td', { class: 'n' }, '0');
-      return h('tr', {}, h('td', {}, d.label), stockCell[d.id], h('td', { class: 'n' }, g), h('td', { class: 'n' }, b));
+      return h('tr', { data: { denom: d.id } }, h('td', {}, d.label), stockCell[d.id], h('td', { class: 'n' }, g), h('td', { class: 'n' }, b));
     });
     const s4 = h('div', { class: 'step', hidden: true },
       h('div', { class: 'field' }, h('span', {}, 'Notes and coins (↑ ↓ move, A other breakup, Enter accept)')),
@@ -196,15 +196,13 @@
 
     // ---------- step 3 ----------
     function renderCards() {
-      const names = Object.fromEntries(DENOMS.map((d) => [d.id, d.label]));
       cards.replaceChildren(...st.preview.candidates.map((c, i) => h('div', { class: 'card-opt' + (i === st.sel ? ' on' : '') },
         c.exact ? h('span', { class: 'tag' }, 'Exact') : null,
         h('b', {}, F.inr(c.gross)),
         c.brought ? h('span', {}, `${F.inr(c.payout)} + ${F.inr(c.brought)} brought · ${F.inr(c.brought)} comes back`) : c.exact ? h('span', {}, 'exact voucher amount') : null,
         h('span', {}, c.newBalance === 0 ? 'balance settled' : `then ${balanceText(c.newBalance)}`),
         c.custom ? h('span', { class: 'warn' }, 'typed by hand') : null,
-        !c.withinLimit ? h('span', { class: 'warn' }, 'outside the balance limit') : null,
-        !c.payable ? h('span', { class: 'warn' }, `not payable${c.shortBy.length ? ': needs ' + c.shortBy.map((id) => names[id]).join(', ') : ''}`) : null)));
+        c.fromDrawer === false ? h('span', { class: 'note' }, 'more notes than the drawer shows') : null)));
     }
     cards.addEventListener('keydown', async (e) => {
       const n = st.preview.candidates.length;
@@ -217,7 +215,6 @@
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const c = st.preview.candidates[st.sel];
-        if (!c.payable) { A.toast('The drawer cannot make that amount'); return; }
         st.alts = c.breakups; st.altIdx = 0;
         for (const d of DENOMS) { stockCell[d.id].textContent = String(st.preview.drawer.rows.find((r) => r.id === d.id).qty); backIn[d.id].value = ''; }
         setGive(st.alts[0]);
@@ -251,8 +248,6 @@
         const c = st.preview.candidates[st.sel];
         const give = read(giveIn), back = read(backIn);
         if (sum(give) - sum(back) !== c.payout) { A.toast(`Notes given minus received must be ${F.inr(c.payout)}`); return; }
-        const short = DENOMS.find((d) => give[d.id] - back[d.id] > st.preview.drawer.rows.find((r) => r.id === d.id).qty);
-        if (short) { A.toast(`The drawer has fewer ${short.label} than you are giving`); return; }
         st.splitLater = false;
         splits.reset(st.parts, []);
         show('lines'); splits.focus();
@@ -281,12 +276,7 @@
         if (remarkIn.value.trim()) summaryLines.push(['Remark', remarkIn.value.trim()]);
         if (!await A.confirmDialog({ title: 'Save this voucher?', lines: summaryLines, yesLabel: 'Save' })) { remarkIn.focus(); return; }
         const payload = { personId: st.person.id, amount: st.amount, parts: st.parts, give, back, lines, splitLater: st.splitLater, remark: remarkIn.value };
-        let result;
-        try { result = await api.voucher.save(payload); } catch (e) {
-          if (e.code !== 'CONFIRM_LIMIT') throw e;
-          if (!await A.confirmDialog({ title: 'Outside the balance limit', text: e.message, yesLabel: 'Save anyway' })) { remarkIn.focus(); return; }
-          result = await api.voucher.save({ ...payload, confirmLimit: true });
-        }
+        const result = await api.voucher.save(payload);
         A.toast(`Saved ${result.serials && result.serials.length > 1 ? `${result.serials.length} vouchers ${result.serials[0]}–${result.serials[result.serials.length - 1].split('/').pop()}` : `voucher ${result.serial || ''}`}: ${F.inr(result.paid)} paid to ${result.personName}`);
         reset();
       } catch (e) { error.textContent = e.message; } finally { busy = false; }

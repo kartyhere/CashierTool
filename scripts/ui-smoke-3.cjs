@@ -33,7 +33,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.focus('input[data-denom="C1"]'); await page.keyboard.press('Enter');
   await page.waitForSelector('.overlay h2'); await page.keyboard.press('y');
   await page.waitForSelector('.menu');
-  const startTotal = await page.evaluate(() => document.querySelector('.dash tr.total td:last-child').textContent);
+  const startTotal = await page.evaluate(() => document.querySelector('.drawer .head b').textContent);
 
   // Voucher 1: new person by Alt+C, 244 -> pay 240, balance +4
   await page.keyboard.press('F5');
@@ -83,7 +83,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.waitForSelector('.menu');
 
   // Drawer moved by exactly 240
-  const after = await page.evaluate(() => document.querySelector('.dash tr.total td:last-child').textContent);
+  const after = await page.evaluate(() => document.querySelector('.drawer .head b').textContent);
   const n = (t) => Number(t.replace(/[^\d]/g, ''));
   assert.equal(n(startTotal) - n(after), 240);
 

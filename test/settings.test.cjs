@@ -12,20 +12,17 @@ async function ready() {
 const rejects = (fn, code) => assert.throws(fn, (e) => e.code === code, code);
 const asCashier = (a) => { a.ledger.userSave({ username: 'asha', password: '5555', role: 'cashier' }); a.auth.signOut(); a.auth.signIn({ username: 'asha', password: '5555' }); };
 
-test('settings: defaults, validation, saved with before and after in the audit log', async () => {
+test('settings: defaults, validation, saved', async () => {
   const a = await ready();
   const f = a.ledger.settingsGet().fields;
   assert.equal(f.find((x) => x.key === 'rounding_step').value, 10);
-  assert.equal(f.find((x) => x.key === 'morning_check_time').value, '09:15');
+  assert.equal(f.find((x) => x.key === 'morning_check_time'), undefined, 'the Tally pop-up is gone');
   assert.throws(() => a.ledger.settingsSave({ values: { rounding_step: 0 } }), /whole number from 1 to 100/);
   assert.throws(() => a.ledger.settingsSave({ values: { rounding_step: 1.5 } }), /whole number/);
-  assert.throws(() => a.ledger.settingsSave({ values: { morning_check_time: '25:00' } }), /hours and minutes/);
   assert.throws(() => a.ledger.settingsSave({ values: { nope: 1 } }), /Unknown setting/);
-  assert.equal(a.ledger.settingsSave({ values: { rounding_step: 5, balance_limit: 20, morning_check_time: '08:30' } }).changed, 3);
+  assert.equal(a.ledger.settingsSave({ values: { rounding_step: 5, balance_limit: 20 } }).changed, 2);
   assert.equal(a.ledger.settingsSave({ values: { rounding_step: 5 } }).changed, 0);
   assert.equal(a.ledger.settingsGet().fields.find((x) => x.key === 'rounding_step').value, 5);
-  const log = a.repo.recentAudit(5).find((r) => r.action === 'settings_change');
-  assert.deepEqual(JSON.parse(log.after_json), { rounding_step: '5', balance_limit: '20', morning_check_time: '08:30' });
 });
 
 test('a changed rounding step really changes the payout', async () => {
@@ -64,7 +61,6 @@ test('users: create, duplicate, password reset, role and active rules', async ()
   a.ledger.userSave({ id, active: true });
   a.auth.signOut();
   assert.equal(a.auth.signIn({ username: 'asha', password: '7777' }).role, 'admin');
-  assert.ok(a.repo.recentAudit(20).some((r) => r.action === 'user_password_reset'));
 });
 
 test('hidden denominations are never suggested, but still counted', async () => {
@@ -80,11 +76,9 @@ test('hidden denominations are never suggested, but still counted', async () => 
   assert.throws(() => a.ledger.denominationHide({ id: 'X9', hidden: true }), /Unknown/);
 });
 
-test('a cashier cannot reopen a closed day, restore a backup or change users', async () => {
+test('a cashier cannot change users or settings', async () => {
   const a = await ready();
-  const info = a.ledger.dayInfo();
-  a.ledger.closeDay({ day: info.day, counted: Object.fromEntries(info.expected.map((d) => [d.id, d.expected])) });
   asCashier(a);
-  rejects(() => a.ledger.reopenDay({ day: info.day, reason: 'please' }), 'FORBIDDEN');
-  assert.equal(a.ledger.dayInfo({ day: info.day }).canReopen, false);
+  rejects(() => a.ledger.userSave({ username: 'mallik', password: '5555' }), 'FORBIDDEN');
+  rejects(() => a.ledger.settingsSave({ values: { rounding_step: 5 } }), 'FORBIDDEN');
 });

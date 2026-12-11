@@ -5,7 +5,7 @@
 const crypto = require('node:crypto');
 
 const LISTS = ['departments', 'branches', 'expense_types', 'bank_accounts'];
-// The audit chain: each line's hash covers the line before it, so changing or removing a line in the file breaks every hash after it.
+// The audit chain of earlier versions: each line's hash covers the line before it (kept to read old logs; no new lines are written).
 const auditHash = (prev, r) => crypto.createHash('sha256').update([prev || 'cash-desk-audit', r.id, r.at, r.user_id ?? '', r.action, r.table_name ?? '', r.row_id ?? '', r.before_json ?? '', r.after_json ?? ''].join('\u0001')).digest('hex');
 
 function createRepo(store) {
@@ -69,7 +69,7 @@ function createRepo(store) {
     markCancelled(id) { store.run('UPDATE entries SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL', [nowIso(), id]); },
     reversalOf(id) { return store.get('SELECT * FROM entries WHERE reverses_id = ?', [id]); },
     serialTaken(serial) { return Boolean(store.get('SELECT 1 AS x FROM entry_numbers WHERE serial = ? UNION SELECT 1 FROM entries WHERE serial = ?', [serial, serial])); },
-    serialsAll() { return store.all('SELECT e.id, e.day, n.serial FROM entry_numbers n JOIN entries e ON e.id = n.entry_id ORDER BY n.entry_id, n.part'); },
+    serialsAll() { return store.all('SELECT e.id, e.day, n.serial FROM entry_numbers n JOIN entries e ON e.id = n.entry_id WHERE e.deleted = 0 ORDER BY n.entry_id, n.part'); },
     cancelledEntries() {
       return store.all(`SELECT o.*, u.username AS user_name, pe.name AS person_name, b.name AS branch_name, d.name AS department_name, k.name AS bank_name,
           r.id AS rev_id, r.day AS rev_day, r.created_at AS rev_at, r.remark AS rev_remark, ru.username AS rev_user
@@ -277,14 +277,8 @@ function createRepo(store) {
     },
 
     // ---- audit log ----
-    audit({ userId = null, action, table = null, rowId = null, before = null, after = null }) {
-      const row = { at: nowIso(), user_id: userId, action, table_name: table, row_id: rowId, before_json: before === null ? null : JSON.stringify(before), after_json: after === null ? null : JSON.stringify(after) };
-      const last = store.get('SELECT id, hash FROM audit_log ORDER BY id DESC LIMIT 1');
-      row.id = (last ? Number(last.id) : 0) + 1;
-      const hash = last && last.hash === null ? null : auditHash(last ? last.hash : null, row);   // an unsealed log is sealed at start-up first
-      store.run('INSERT INTO audit_log (id, at, user_id, action, table_name, row_id, before_json, after_json, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [row.id, row.at, row.user_id, row.action, row.table_name, row.row_id, row.before_json, row.after_json, hash]);
-    },
+    // The audit log is no longer written (0.22.0, data entry). Lines written by earlier versions stay in the table and are not changed.
+    audit() {},
     // Lines written before 0.16 have no hash: they are chained once, in order, at start-up. From then on every line is chained when written.
     sealAudit() {
       const rows = store.all('SELECT * FROM audit_log WHERE hash IS NULL ORDER BY id');

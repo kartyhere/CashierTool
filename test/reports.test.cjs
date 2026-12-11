@@ -6,8 +6,7 @@ const { openApp } = require('./helpers.cjs');
 const { toPdf } = require('../src/export/pdf');
 const { toXlsx } = require('../src/export/xlsx');
 
-const DAY = 86400000;
-// Day 1 (17 Nov): opening 10,605; customer cash in 1,000; two vouchers; a deposit; an exchange; a settle; close with a ₹100 shortage.
+// Day 1 (17 Nov): opening 10,605; customer cash in 1,000; two vouchers; a deposit; an exchange; a settle.
 async function seeded() {
   const a = await openApp();
   a.auth.setup({ username: 'karthik', password: '1234' });
@@ -36,9 +35,8 @@ test('list and validation', async () => {
   assert.throws(() => a.ledger.runReport({ report: 'cashbook', from: 'x', to: 'y' }), /valid dates/);
 });
 
-test('cash book: figures, sources, payments, deposits, tally', async () => {
+test('cash book: figures, sources, payments, deposits', async () => {
   const { a } = await seeded();
-  a.ledger.tallyCheck({ tallyBalance: 1 });
   const r = run(a, 'cashbook');
   const d = sec(r).rows[0];
   assert.equal(d.opening, 10605);
@@ -46,28 +44,19 @@ test('cash book: figures, sources, payments, deposits, tally', async () => {
   assert.equal(d.payments, 240 + 100);
   assert.equal(d.deposits, 2000);
   assert.equal(d.closing, 10605 + 1100 - 340 - 2000);
-  assert.equal(d.difference, d.closing - 1);
+  assert.equal(d.difference, undefined, 'no Tally difference any more');
   assert.equal(sec(r, 1).totals.amount, 1100);
   assert.equal(sec(r, 3).rows[0].amount, 2000);
-  assert.equal(sec(r, 4).rows.length, 1);
 });
 
-test('denomination: pieces by day, expected equals drawer, counted after close', async () => {
+test('denomination: pieces by day, the closing equals the drawer', async () => {
   const { a } = await seeded();
   const drawer = a.ledger.drawer();
-  const before = run(a, 'denomination');
-  assert.equal(sec(before, 1).rows[0].expected, drawer.total);
-  assert.equal(sec(before, 1).rows[0].counted, null);
-  const info = a.ledger.dayInfo();
-  const counted = Object.fromEntries(info.expected.map((x) => [x.id, x.expected]));
-  counted.N100 -= 1;
-  a.ledger.closeDay({ day: '2026-11-17', counted, confirmDifferences: true });
   const r = run(a, 'denomination');
-  const hundred = sec(r).rows.find((x) => x.denom === '₹100 note');
-  assert.equal(hundred.counted, hundred.expected - 1);
-  assert.equal(hundred.difference, -1);
-  assert.equal(sec(r, 1).rows[0].difference, -100);
+  assert.equal(sec(r, 1).rows[0].closing, drawer.total);
   assert.equal(sec(r, 1).rows[0].opening, 10605);
+  const hundred = sec(r).rows.find((x) => x.denom === '₹100 note');
+  assert.equal(hundred.closing, drawer.rows.find((x) => x.id === 'N100').qty);
   assert.equal(sec(r, 2).rows.length, 2);                       // both banks
   assert.equal(sec(r, 2).totals.balance, 2000);
 });

@@ -94,7 +94,7 @@
       const username = await A.promptDialog({ title: 'New user', label: 'Username (3 to 40 characters)' }); if (username === null) return;
       const password = await A.promptDialog({ title: 'New user', label: 'Password or PIN (4 or more characters)', secret: true }); if (password === null) return;
       const admin = await A.confirmDialog({ title: 'Make this user an admin?', text: 'Yes: admin (settings, users, reopen, month close). No: choose cashier or auditor next.', yesLabel: 'Admin' });
-      const auditor = admin ? false : await A.confirmDialog({ title: 'Make this user an auditor?', text: 'Yes: auditor. Sees every screen, report, cancelled voucher, closed month and the audit log, and cannot change anything. No: cashier.', yesLabel: 'Auditor' });
+      const auditor = admin ? false : await A.confirmDialog({ title: 'Make this user an auditor?', text: 'Yes: auditor. Sees every screen and report, and cannot change anything. No: cashier.', yesLabel: 'Auditor' });
       const newRole = admin ? 'admin' : auditor ? 'auditor' : 'cashier';
       await act(async () => { await api.users.save({ username, password, role: newRole }); A.toast(`${username} added as ${ROLE[newRole]}`); });
     }
@@ -108,7 +108,7 @@
     const toggle = () => { const u = selected(); if (u) act(() => api.users.save({ id: u.id, active: !u.active })); return true; };
     const edit = () => { const u = selected(); if (u) { if (u.role === 'admin') A.toast('An admin can always edit'); else if (u.role === 'auditor') A.toast('An auditor never edits'); else act(() => api.users.save({ id: u.id, canEdit: !u.canEdit })); } return true; };
     done(h('div', { class: 'block panel', style: 'max-width:640px' },
-      h('p', { class: 'lede', style: 'margin-bottom:12px' }, 'A cashier can do the daily work but cannot open Settings, change users or reopen a closed day. An auditor sees everything, closed months included, and cannot change anything. "May edit entries" lets a cashier edit or cancel vouchers on a day that is not closed yet. Nobody can delete an entry. Users are switched off, never deleted, so the log keeps their name.'),
+      h('p', { class: 'lede', style: 'margin-bottom:12px' }, 'A cashier can do the daily work but cannot open Settings or change users. An auditor sees everything and cannot change anything. "May edit entries" lets a cashier edit a voucher\'s expense split and delete entries. Users are switched off, never deleted, so old entries keep their name.'),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Role'), h('th', {}, 'May edit entries'))), h('tbody', {}, rows))),
     ['↑ ↓ choose', 'A add', 'P new password', 'R role: admin → cashier → auditor', 'E may edit entries', 'Space on / off'], { menu: true, hotkeys: { e: edit, E: edit, a: () => { add(); return true; }, A: () => { add(); return true; }, p: () => { reset(); return true; }, P: () => { reset(); return true; }, r: role, R: role, ' ': toggle, Space: toggle } });
   }
@@ -156,7 +156,7 @@
       } catch (e) { error.textContent = e.message; }
     }
     done(h('div', {},
-      h('p', { class: 'lede', style: 'margin-bottom:12px;max-width:900px' }, 'Every payment voucher, cash receipt and contra entry gets the next number of its own series when it is saved. Each own bank account has its own contra series. A number is never given twice, and a cancelled entry keeps its number. The next number can be moved forward, never back. Each series needs its own prefix. Every change is kept in the audit log. Number register (N on the menu) lists them all.'),
+      h('p', { class: 'lede', style: 'margin-bottom:12px;max-width:900px' }, 'Every payment voucher, cash receipt and contra entry gets the next number of its own series when it is saved. Each own bank account has its own contra series. A number is never given twice, even when its entry is deleted. The next number can be moved forward, never back. Each series needs its own prefix. Number register (N on the menu) lists them all.'),
       h('div', { class: 'series-grid' }, forms.map((f) => f.node)), error,
       h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: save } }, 'Save'))),
     ['Enter next', 'Enter on the last: save'], { screen: { onSubmit: save } });

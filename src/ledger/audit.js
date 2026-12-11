@@ -1,13 +1,10 @@
 'use strict';
-// Audit (0.16.0): nothing is ever deleted. A wrong entry is cancelled by a separate entry that takes its amounts back out
-// (dated the day it is cancelled); voucher edits keep every version; a closed month never reopens; vouchers carry a serial
-// number; auditors see everything and change nothing; the audit log is chained so a change made outside the app shows.
-const { DENOMS, BY_ID } = require('../core/denoms');
+// Numbers, the number register, entry details and Delete. (Until 0.21 this file also held the audit rules: cancellations,
+// voucher versions, month close and the audit log. Since 0.22.0 Cash Desk is a data entry book and those rules are gone;
+// what they stored stays in the database and still shows in Entries and the reports.)
 const { UserError } = require('../errors');
 
-const CANCELLABLE = ['opening', 'cash_in', 'voucher', 'settle', 'bank_deposit', 'exchange'];
 const TYPE_LABEL = { opening: 'Opening count', voucher: 'Voucher', cash_in: 'Cash in', bank_deposit: 'Bank deposit', exchange: 'Exchange', settle: 'Settle', count_adjust: 'Count adjustment' };
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const pad = (n) => String(n).padStart(2, '0');
 
 // The financial year of a day: April to March. 2026-11-17 -> { start: 2026, label: '26-27' }.
@@ -37,40 +34,10 @@ function numbersLabel(list) {
   const consecutive = serials.every((x, i) => i === 0 || Number(/(\d+)$/.exec(x)[1]) === Number(/(\d+)$/.exec(serials[i - 1])[1]) + 1);
   return consecutive ? `${first}–${tail}` : serials.join(', ');
 }
-// Before / after of an audit line as a list of fields, so it can be read as a table, not as raw JSON.
-const fieldWord = (k) => String(k).replace(/_json$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
-// Plain words for a value: lists of records read "type Courier, amount 300 | …", ids and empty values left out.
-const plainPairs = (o) => Object.entries(o).filter(([k, x]) => x !== null && x !== undefined && x !== '' && !/(^id$|Id$|_id$|^sort$)/.test(k))
-  .map(([k, x]) => `${fieldWord(k).toLowerCase()} ${x && typeof x === 'object' ? JSON.stringify(x) : x}`).join(', ');
-const valueText = (v) => (v === null || v === undefined ? '' : Array.isArray(v)
-  ? v.map((x) => (x && typeof x === 'object' ? plainPairs(x) : String(x))).join(' | ')
-  : typeof v === 'object' ? plainPairs(v) : String(v));
-function auditChanges(beforeJson, afterJson) {
-  const parse = (j) => { if (!j) return null; try { const v = JSON.parse(j); return v && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }; } catch { return { value: j }; } };
-  let b = parse(beforeJson); const a = parse(afterJson);
-  const hide = (k) => ['pass_hash', 'hash'].includes(k);
-  const listOf = (o) => Object.keys(o || {}).filter((k) => !hide(k)).map((k) => ({ field: fieldWord(k), value: valueText(o[k]) })).filter((r) => r.value !== '');
-  const cut = (t) => (t.length > 40 ? `${t.slice(0, 39)}…` : t);
-  // before and after describe different things (e.g. a cancellation: the entry, then the cancellation): shown apart
-  if (b && a && Object.keys(a).filter((k) => k in b).length * 2 < Object.keys(a).length) {
-    const after = listOf(a);
-    return { kind: 'apart', before: listOf(b), after, rows: [], summary: after.slice(0, 4).map((r) => `${r.field}: ${cut(r.value)}`).join('; ') };
-  }
-  const keys = [...new Set([...Object.keys(b || {}), ...Object.keys(a || {})])].filter((k) => !hide(k));
-  const rows = keys.map((k) => {
-    const x = b ? valueText(b[k]) : ''; const y = a ? valueText(a[k]) : '';
-    return { field: fieldWord(k), before: x, after: y, changed: Boolean(b && a) && x !== y };
-  }).filter((r) => r.before !== '' || r.after !== '');
-  const changed = rows.filter((r) => r.changed);
-  const summary = b && a
-    ? (changed.length ? changed.slice(0, 3).map((r) => `${r.field}: ${cut(r.before) || '—'} → ${cut(r.after) || '—'}`).join('; ') + (changed.length > 3 ? `; +${changed.length - 3} more` : '') : 'no change in the fields')
-    : rows.slice(0, 4).map((r) => `${r.field}: ${cut(a ? r.after : r.before)}`).join('; ') + (rows.length > 4 ? '; …' : '');
-  return { rows, summary, kind: b && a ? 'changed' : a ? 'new' : b ? 'removed' : 'none' };
-}
 const SOURCE_WORD = { customer: 'Customer', branch: 'Branch', department: 'Department', bank_withdrawal: 'Bank withdrawal', other: 'Other' };
 
 function install(LedgerService) {
-  const { text, id: needId } = require('./service');
+  const { id: needId } = require('./service');
   const P = LedgerService.prototype;
 
   // An auditor sees everything and changes nothing. Every write path calls this (the page is also told before it tries).
@@ -79,7 +46,6 @@ function install(LedgerService) {
     if (s.role === 'auditor') throw new UserError('An auditor can view everything but cannot change anything.', 'READ_ONLY');
     return s;
   };
-  P._monthClosedFor = function (day) { return this.repo.monthIsClosed(day.slice(0, 7)); };
 
   // ---- serial numbers: two series, vouchers (CD/26-27/0001) and receipts (RC/26-27/0001) ----
   // Each has its own prefix, year choice, digits and next number. The two prefixes must differ, so numbers never collide.
@@ -270,71 +236,27 @@ function install(LedgerService) {
     return { series: out };
   };
 
-  // ---- voucher versions ----
-  P._voucherSnapshot = function (e, lines = null) {
-    return { day: e.day, serial: e.serial || null, person: e.person_id ? (this.repo.personGet(e.person_id) || {}).name || null : null, amount: e.voucher_amount,
-      parts: e.parts_json ? JSON.parse(e.parts_json) : null, remark: e.remark || null,
-      lines: (lines || this.repo.linesOf(e.id)).map((l) => ({ voucherNo: l.voucherNo ?? null, type: l.type, amount: l.amount, note: l.note || null })) };
-  };
-  // A voucher saved before 0.16 has no version 1 yet: it is written from what is stored, with its own date and user, before the first edit.
-  P._ensureFirstVersion = function (e) {
-    if (this.repo.versionsOf(e.id).length) return;
-    this.repo.insertVersion(e.id, e.user_id, this._voucherSnapshot(e), e.created_at);
-  };
-  P.entryVersions = function ({ id: entryId, a, b } = {}) {
-    this.auth.requireSession();
-    needId(entryId, 'an entry');
-    const e = this.repo.entryFull(entryId);
-    if (!e) throw new UserError('That entry was not found.');
-    const versions = this.repo.versionsOf(entryId);
-    if (!versions.length) return { id: entryId, serial: e.serial, versions: [], compare: null };
-    const pick = (n, fallback) => versions.find((v) => v.version === n) || fallback;
-    const va = pick(a, versions[0]); const vb = pick(b, versions[versions.length - 1]);
-    const rows = [];
-    const add = (field, x, y) => rows.push({ field, before: x ?? '', after: y ?? '', changed: String(x ?? '') !== String(y ?? '') });
-    add('Amount', va.data.amount, vb.data.amount); add('Person', va.data.person, vb.data.person); add('Remark', va.data.remark, vb.data.remark);
-    const lt = (l) => (l ? `${l.voucherNo && va.data.parts ? `V${l.voucherNo} ` : ''}${l.type} ₹${l.amount}${l.note ? ` (${l.note})` : ''}` : '');
-    for (let i = 0; i < Math.max(va.data.lines.length, vb.data.lines.length); i++) add(`Line ${i + 1}`, lt(va.data.lines[i]), lt(vb.data.lines[i]));
-    return { id: entryId, serial: e.serial, versions: versions.map((v) => ({ version: v.version, at: v.at, user: v.user })), compare: { a: va.version, b: vb.version, aAt: va.at, bAt: vb.at, aUser: va.user, bUser: vb.user, rows } };
-  };
-
-  // ---- cancel: never delete. A separate entry, dated today, takes the amounts back out; the original stays, marked. ----
-  P.cancelEntry = function ({ id: entryId, reason } = {}) {
+  // ---- delete (0.22.0, data entry) ----
+  // A wrong entry is deleted: it is marked deleted and drops out of the drawer, every balance, the cash book and the reports.
+  // The row itself stays in the file (nothing is ever removed from the database). An old cancellation pair goes together,
+  // so deleting one half never brings the other half's amount back.
+  P.deleteEntry = function ({ id: entryId } = {}) {
     const s = this._writer();
     needId(entryId, 'an entry');
-    const why = text(reason, 200, 'The reason');
-    if (!why || why.length < 3) throw new UserError('Write why this entry is cancelled.');
-    if (!this._mayEdit(s)) throw new UserError('You do not have permission to cancel entries. Ask an admin.', 'FORBIDDEN');
+    if (!this._mayEdit(s)) throw new UserError('You do not have permission to delete entries. Ask an admin.', 'FORBIDDEN');
     return this.store.transaction(() => {
       const e = this.repo.getEntry(entryId);
       if (!e || e.deleted) throw new UserError('That entry was not found.');
-      if (e.reverses_id) throw new UserError('This is itself a cancellation. It cannot be cancelled.');
-      if (e.cancelled_at) throw new UserError('That entry is already cancelled.');
-      if (!CANCELLABLE.includes(e.type)) throw new UserError('This kind of entry cannot be cancelled.');
-      const day = this._openDay({});
-      const pieces = this.repo.piecesOf(entryId);
-      const back = {};
-      const counts = this.repo.drawerCounts();
-      for (const [denom, qty] of Object.entries(pieces)) {
-        back[denom] = -qty;
-        if ((counts[denom] || 0) - qty < 0) throw new UserError(`Cannot cancel: the drawer would have fewer than 0 of ${BY_ID[denom].label}. Some of these notes were paid out later.`, 'DRAWER_NEGATIVE');
-      }
-      const label = e.serial ? `${TYPE_LABEL[e.type]} ${e.serial}` : `${TYPE_LABEL[e.type]} #${e.id} of ${e.day}`;
-      const revId = this.repo.insertEntry({
-        day, userId: s.userId, type: e.type, source: e.source, personId: e.person_id, branchId: e.branch_id, departmentId: e.department_id, bankAccountId: e.bank_account_id,
-        partyName: e.party_name, voucherAmount: e.voucher_amount === null ? null : -e.voucher_amount, cashDelta: -e.cash_delta, balanceDelta: -e.balance_delta, bankDelta: -e.bank_delta,
-        reference: e.reference, remark: `CANCELS ${label}: ${why}`, flag: 'cancellation', reversesId: e.id,
-      });
-      this.repo.insertPieces(revId, back);
-      // The expense lines are not copied: reports take the original's lines back out on the cancellation's day (repo.reportLines).
-      this.repo.markCancelled(e.id);
-      this.repo.audit({ userId: s.userId, action: 'entry_cancel', table: 'entries', rowId: e.id, before: { ...e, pieces }, after: { cancellationId: revId, day, reason: why } });
-      return { id: e.id, cancellationId: revId, day };
+      const ids = [e.id];
+      if (e.reverses_id) ids.push(Number(e.reverses_id));
+      const rev = this.repo.reversalOf(e.id);
+      if (rev && !rev.deleted) ids.push(Number(rev.id));
+      for (const id of ids) this.repo.markDeleted(id);
+      return { id: e.id, deleted: ids };
     });
   };
-  P.deleteEntry = function () { throw new UserError('Entries are never deleted. Cancel the entry instead.', 'NO_DELETE'); };
 
-  // ---- reading: one entry in full, and the cancelled list ----
+  // ---- reading: one entry in full ----
   const issuedTo = (e) => e.person_name || e.party_name || e.branch_name || e.department_name || e.bank_name || '';
   P.entryDetail = function ({ id: entryId } = {}) {
     this.auth.requireSession();
@@ -342,107 +264,18 @@ function install(LedgerService) {
     const e = this.repo.entryFull(entryId);
     if (!e) throw new UserError('That entry was not found.');
     const rev = this.repo.reversalOf(e.id);
-    const legacy = e.deleted ? this.repo.deleteAuditOf(e.id) : null;
     const of = e.reverses_id ? this.repo.getEntry(e.reverses_id) : null;
     return {
       id: e.id, serial: numbersLabel(this.repo.numbersOf(e.id)) || e.serial, numbers: this.repo.numbersOf(e.id), day: e.day, at: e.created_at, user: e.user_name, type: e.type, typeLabel: TYPE_LABEL[e.type] || e.type, source: e.source,
       issuedTo: issuedTo(e), person: e.person_name, branch: e.branch_name, department: e.department_name, bank: e.bank_name, partyName: e.party_name,
       voucherAmount: e.voucher_amount, cashDelta: e.cash_delta, balanceDelta: e.balance_delta, bankDelta: e.bank_delta, reference: e.reference, remark: e.remark, flag: e.flag,
       parts: e.parts_json ? JSON.parse(e.parts_json) : null, lines: this.repo.linesOf(e.id), pieces: this.repo.piecesOf(e.id),
-      status: e.deleted ? 'deleted before audit' : e.cancelled_at ? 'cancelled' : e.reverses_id ? 'cancellation' : 'active',
+      status: e.deleted ? 'deleted' : e.cancelled_at ? 'cancelled' : e.reverses_id ? 'cancellation' : 'active',
       cancelled: rev ? { at: rev.created_at, day: rev.day, entryId: rev.id, user: (this.repo.entryFull(rev.id) || {}).user_name, reason: (rev.remark || '').replace(/^CANCELS [^:]*: /, '') }
-        : legacy ? { at: legacy.at, day: legacy.at.slice(0, 10), entryId: null, user: legacy.user_name, reason: 'Deleted with the old Delete key (before 0.16)' } : null,
+        : null,
       cancels: of ? { id: of.id, serial: of.serial, day: of.day } : null,
-      versions: this.repo.versionsOf(e.id).length, monthClosed: this._monthClosedFor(e.day),
     };
-  };
-  P.cancelledList = function ({ from = null, to = null } = {}) {
-    this.auth.requireSession();
-    const rows = this.repo.cancelledEntries().map((e) => {
-      const legacy = e.deleted ? this.repo.deleteAuditOf(e.id) : null;
-      const at = e.rev_at || (legacy && legacy.at) || e.cancelled_at || e.created_at;
-      return { id: e.id, serial: e.serial, cancelledAt: at, cancelledDay: e.rev_day || at.slice(0, 10), cancelledBy: e.rev_user || (legacy && legacy.user_name) || '',
-        type: e.type, typeLabel: TYPE_LABEL[e.type] || e.type, issuedTo: issuedTo(e), amount: e.voucher_amount || Math.abs(e.cash_delta), legacy: Boolean(e.deleted) };
-    }).filter((r) => (!from || r.cancelledDay >= from) && (!to || r.cancelledDay <= to));
-    return { rows, total: rows.reduce((t, r) => t + r.amount, 0) };
-  };
-
-  // ---- month close: never reopens ----
-  P.monthsList = function () {
-    const s = this.auth.requireSession();
-    const closed = new Map(this.repo.monthCloses().map((m) => [m.month, m]));
-    const current = this.today().slice(0, 7);
-    const months = [...new Set([...this.repo.monthsWithEntries(), ...closed.keys()])].sort().reverse();
-    return {
-      mayClose: s.role === 'admin', current,
-      months: months.map((m) => {
-        const c = closed.get(m);
-        const open = this.repo.daysOfMonth(m).filter((d) => !this.repo.dayIsClosed(d));
-        return { month: m, closed: Boolean(c), closedAt: c ? c.closed_at : null, closedBy: c ? c.user_name : null, summary: c ? JSON.parse(c.summary_json) : null, openDays: open };
-      }),
-    };
-  };
-  P.closeMonth = function ({ month } = {}) {
-    const s = this.auth.requireRole('admin');
-    if (typeof month !== 'string' || !MONTH.test(month)) throw new UserError('Choose a month.');
-    if (month >= this.today().slice(0, 7)) throw new UserError('Only a month that has ended can be closed.');
-    return this.store.transaction(() => {
-      if (this.repo.monthIsClosed(month)) throw new UserError('That month is already closed.');
-      const earlier = this.repo.monthsWithEntries().filter((m) => m < month && !this.repo.monthIsClosed(m)).sort();
-      if (earlier.length) throw new UserError(`Close ${earlier[0]} first. Months are closed in order.`);
-      const days = this.repo.daysOfMonth(month);
-      const open = days.filter((d) => !this.repo.dayIsClosed(d));
-      if (open.length) throw new UserError(`These days are not closed yet: ${open.join(', ')}. Close them first (Day close).`);
-      const entries = this.repo.reportEntries(`${month}-01`, `${month}-31`);
-      const summary = {
-        days: days.length, entries: entries.length,
-        vouchers: entries.filter((e) => e.type === 'voucher' && !e.reverses_id).length,
-        cancellations: entries.filter((e) => e.reverses_id).length,
-        cashIn: entries.reduce((t, e) => t + (e.cash_delta > 0 ? e.cash_delta : 0), 0),
-        cashOut: entries.reduce((t, e) => t + (e.cash_delta < 0 ? -e.cash_delta : 0), 0),
-        lastDay: days[days.length - 1] || null,
-        drawerAtEnd: days.length ? DENOMS.reduce((t, d) => t + d.value * (this.repo.piecesAsOf(days[days.length - 1])[d.id] || 0), 0) : null,
-      };
-      this.repo.insertMonthClose({ month, userId: s.userId, summary });
-      this.repo.audit({ userId: s.userId, action: 'month_close', table: 'month_closes', after: { month, ...summary } });
-      return { month, summary };
-    });
-  };
-
-  // ---- the audit log ----
-  const ACTION_LABEL = { sign_in: 'Signed in', sign_in_failed: 'Wrong sign-in', entry_save: 'Entry saved', entry_cancel: 'Entry cancelled', entry_delete: 'Entry deleted (before 0.16)',
-    voucher_split_edit: 'Voucher edited', month_close: 'Month closed', day_close: 'Day closed', day_reopen: 'Day reopened', serial_settings: 'Serial number settings', settings_change: 'Settings changed' };
-  P.auditLog = function ({ from = null, to = null, userId = null, action = null } = {}) {
-    this.auth.requireSession();
-    const dayOk = (d) => d === null || d === '' || (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d));
-    if (!dayOk(from) || !dayOk(to)) throw new UserError('Choose valid dates.');
-    if (userId !== null && userId !== '' && !Number.isInteger(userId)) throw new UserError('Choose a user.');
-    if (action !== null && (typeof action !== 'string' || action.length > 40)) throw new UserError('The action filter is not valid.');
-    const rows = this.repo.auditRows({ from: from || null, to: to || null, userId: userId || null, action: action ? action.trim() : null }).map((r) => ({
-      id: Number(r.id), at: r.at, user: r.user_name || '', action: r.action, label: ACTION_LABEL[r.action] || r.action.replace(/_/g, ' '),
-      table: r.table_name, rowId: r.row_id, before: r.before_json, after: r.after_json, summary: auditChanges(r.before_json, r.after_json).summary,
-    }));
-    return { rows, users: this.repo.usersAll().map((u) => ({ id: u.id, username: u.username, role: u.role })), check: this.repo.verifyAudit() };
-  };
-  // One log line in full: every field, before and after side by side, changed ones marked.
-  P.auditLine = function ({ id: lineId } = {}) {
-    this.auth.requireSession();
-    needId(lineId, 'a log line');
-    const r = this.repo.auditRow(lineId);
-    if (!r) throw new UserError('That log line was not found.');
-    const c = auditChanges(r.before_json, r.after_json);
-    return { id: Number(r.id), at: r.at, user: r.user_name || '', label: ACTION_LABEL[r.action] || r.action.replace(/_/g, ' '), action: r.action, table: r.table_name, rowId: r.row_id, kind: c.kind, rows: c.rows, before: c.before || null, after: c.after || null };
-  };
-  P.auditCheck = function () { this.auth.requireSession(); return this.repo.verifyAudit(); };
-  // The same rows as tables for PDF / Excel (the shape every report uses).
-  P.auditReport = function (filters = {}) {
-    const r = this.auditLog(filters);
-    const col = (key, label, kind = 'text') => ({ key, label, kind });
-    const check = r.check.ok ? `Chain intact (${r.check.lines} lines)` : `CHAIN BROKEN at line ${r.check.brokenAt}: ${r.check.why}`;
-    return { title: 'Audit log', subtitle: `${filters.from || 'start'} to ${filters.to || 'today'} · ${check}`, fileName: `AuditLog-${this.today()}`,
-      sections: [{ heading: null, columns: [col('id', 'No', 'int'), col('at', 'When'), col('user', 'User'), col('label', 'Action'), col('row', 'Row'), col('summary', 'What changed'), col('before', 'Before'), col('after', 'After')],
-        rows: r.rows.map((x) => ({ id: x.id, at: new Date(x.at).toLocaleString('en-IN'), user: x.user, label: x.label, row: x.table ? `${x.table} ${x.rowId ?? ''}` : '', summary: x.summary, before: (x.before || '').slice(0, 300), after: (x.after || '').slice(0, 300) })) }] };
   };
 }
 
-module.exports = { install, fyOf, serialText, numbersLabel, auditChanges, CANCELLABLE, REGISTER_COLUMNS };
+module.exports = { install, fyOf, serialText, numbersLabel, REGISTER_COLUMNS };

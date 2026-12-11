@@ -1,7 +1,7 @@
 'use strict';
 // People, vouchers and settling. Added to LedgerService so all money rules live in one place.
 // The page never sends totals or balances: every figure here is worked out again from the pieces and the stored entries.
-const { DENOMS, BY_ID, totalValue } = require('../core/denoms');
+const { DENOMS, totalValue } = require('../core/denoms');
 const { payoutCandidates, evaluate } = require('../core/payout');
 const { search } = require('../core/search');
 const { UserError } = require('../errors');
@@ -27,6 +27,15 @@ function install(LedgerService) {
     for (const d of DENOMS) out[d.id] = Math.max(0, stock[d.id] || 0);
     for (const h of this.repo.hiddenDenoms()) out[h] = 0;
     return out;
+  };
+  // What a breakup may use. Data entry: the drawer in the app is only a record, so a payout is never refused for want of notes.
+  // The suggestion uses the notes the drawer holds where it can; where it cannot, it suggests from all visible notes and coins.
+  P._payStock = function () {
+    const real = this._stock();
+    const ids = this._visibleIds();
+    const plenty = {};
+    for (const d of DENOMS) plenty[d.id] = ids.includes(d.id) ? Math.max(real[d.id] || 0, 100000) : 0;
+    return { real, plenty };
   };
   P._visibleIds = function () {
     const hidden = new Set(this.repo.hiddenDenoms());
@@ -74,7 +83,7 @@ function install(LedgerService) {
   };
 
   // Correct a person's balance (no cash moves). Kept as its own entry, with the reason and who did it, never as an edit.
-  P.correctBalance = function ({ id: personId, balance, reason } = {}) {
+  P.correctBalance = function ({ id: personId, balance, reason, day: onDay } = {}) {
     const s = this._writer();
     if (!this._mayEdit(s)) throw new UserError('You do not have permission to correct balances. Ask an admin.', 'FORBIDDEN');
     needId(personId, 'a person');
@@ -84,7 +93,7 @@ function install(LedgerService) {
     return this.store.transaction(() => {
       const person = this.repo.personGet(personId);
       if (!person) throw new UserError('That person was not found.');
-      const day = this._openDay({});
+      const day = this._openDay({ day: onDay });
       const delta = target - Number(person.balance);
       if (delta === 0) throw new UserError(`${person.name}'s balance is already that.`);
       const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: 0, balanceDelta: delta, flag: 'balance_correction',
@@ -116,8 +125,8 @@ function install(LedgerService) {
     const bring = brought === undefined || brought === null ? 0 : intIn(brought, 0, this._maxAmount(), 'The amount brought');
     const person = this.repo.personGet(personId);
     if (!person || !person.active) throw new UserError('Choose a person who is in the list.');
-    const stock = this._stock();
-    const args = { amount, balance: Number(person.balance), stock, step: this._number('rounding_step', 10, 1), limit: this._number('balance_limit', 10), ids: this._visibleIds() };
+    const { real: stock, plenty } = this._payStock();
+    const args = { amount, balance: Number(person.balance), stock, fallback: plenty, step: this._number('rounding_step', 10, 1), limit: this._number('balance_limit', 10), ids: this._visibleIds() };
     // Cash brought is added to EVERY choice, so a rounded payout (keeping a small balance) works with brought cash too:
     // vouchers 732, keep 2, brought 300 -> give 1,030, take 300 back, net 730, balance 2.
     const candidates = payoutCandidates({ ...args, count: 2, brought: bring });
@@ -154,7 +163,7 @@ function install(LedgerService) {
     sums.forEach((t, i) => { if (t !== parts[i]) throw new UserError(parts.length === 1 ? 'The expense lines must add up to the voucher amount.' : `The expense lines of voucher ${i + 1} must add up to ₹${parts[i]}.`); });
     return lines;
   };
-  // Who may change a saved voucher's split: an admin, or a user the admin gave the right. Only while the day is not closed.
+  // Who may change a saved voucher's split or delete an entry: an admin, or a user the admin gave the right.
   P._mayEdit = function (s) {
     if (s.role === 'auditor') return false;
     if (s.role === 'admin') return true;
@@ -171,8 +180,6 @@ function install(LedgerService) {
       if (!e || e.deleted || e.type !== 'voucher') throw new UserError('That voucher was not found.');
       if (e.reverses_id) throw new UserError('A cancellation cannot be edited.');
       if (e.cancelled_at) throw new UserError('That voucher is cancelled. It cannot be edited.');
-      if (this._monthClosedFor(e.day)) throw new UserError(`${e.day.slice(0, 7)} is closed. Nothing in a closed month can be changed.`, 'MONTH_CLOSED');
-      if (this.repo.dayIsClosed(e.day)) throw new UserError('That day is closed. Ask an admin to reopen the day to change it.', 'DAY_CLOSED');
       if (!this._mayEdit(s)) throw new UserError('You do not have permission to change entries. Ask an admin.', 'FORBIDDEN');
       const parts = e.parts_json ? JSON.parse(e.parts_json) : [Number(e.voucher_amount)];
       const lines = this._cleanLines(input.lines, parts);
@@ -180,14 +187,10 @@ function install(LedgerService) {
         const t = this.repo.listGet('expense_types', l.expenseTypeId);
         if (!t || !t.active) throw new UserError('An expense type is not available.');
       }
-      const before = { lines: this.repo.linesOf(e.id), remark: e.remark };
-      this._ensureFirstVersion(e);
       this.repo.deleteLines(e.id);
       lines.forEach((l) => this.repo.insertLine(e.id, l));
       this.repo.setRemark(e.id, remark);
-      const version = this.repo.insertVersion(e.id, s.userId, this._voucherSnapshot(this.repo.getEntry(e.id)));
-      this.repo.audit({ userId: s.userId, action: 'voucher_split_edit', table: 'entries', rowId: e.id, before, after: { lines, remark, version } });
-      return { id: e.id, version };
+      return { id: e.id };
     });
   };
 
@@ -217,30 +220,22 @@ function install(LedgerService) {
         const t = this.repo.listGet('expense_types', l.expenseTypeId);
         if (!t || !t.active) throw new UserError('An expense type is not available.');
       }
-      const counts = this.repo.drawerCounts();
       const net = {};
       for (const d of DENOMS) {
         const q = (back[d.id] || 0) - (give[d.id] || 0);
         if (q) net[d.id] = q;
-        if ((counts[d.id] || 0) + q < 0) throw new UserError(`The drawer has only ${counts[d.id] || 0} of ${d.label}.`, 'DRAWER_NEGATIVE');
       }
       const delta = amount - paid;
       const newBalance = Number(person.balance) + delta;
-      const limit = this._number('balance_limit', 10);
-      const outside = Math.abs(newBalance) > limit;
-      if (outside && input.confirmLimit !== true) {
-        throw new UserError(`${person.name}'s balance would be ${newBalance > 0 ? 'you owe ₹' + newBalance : 'owes you ₹' + -newBalance}, outside the ±₹${limit} limit. Save anyway?`, 'CONFIRM_LIMIT', { newBalance });
-      }
       // one payment voucher number for each voucher brought, even when they are paid out together
       const numbers = (parts || [amount]).map((a) => ({ serial: this._takeSerial(day), amount: a }));
       const entryId = this.repo.insertEntry({
         day, userId: s.userId, type: 'voucher', personId: person.id, voucherAmount: amount, cashDelta: -paid, balanceDelta: delta,
-        remark, flag: outside ? 'outside_limit' : null, partsJson: parts ? JSON.stringify(parts) : null, serial: numbers[0].serial, numbers,
+        remark, partsJson: parts ? JSON.stringify(parts) : null, serial: numbers[0].serial, numbers,
       });
       this.repo.insertPieces(entryId, net);
       lines.forEach((l) => this.repo.insertLine(entryId, l));
       const saved = this.repo.getEntry(entryId);
-      this.repo.insertVersion(entryId, s.userId, this._voucherSnapshot(saved));
       this.repo.audit({ userId: s.userId, action: 'entry_save', table: 'entries', rowId: entryId, after: { type: 'voucher', person: person.name, amount, parts, paid, balanceDelta: delta, newBalance, lines, give, back } });
       return { id: entryId, serial: saved.serial, serials: numbers.map((n) => n.serial), paid, newBalance, personName: person.name };
     });
@@ -263,12 +258,8 @@ function install(LedgerService) {
       const day = this._openDay(input);
       const person = this.repo.personGet(input.personId);
       if (!person) throw new UserError('That person was not found.');
-      const counts = this.repo.drawerCounts();
       const net = {};
-      for (const [d, q] of Object.entries(pieces)) {
-        net[d] = sign * q;
-        if ((counts[d] || 0) + net[d] < 0) throw new UserError(`The drawer has only ${counts[d] || 0} of ${BY_ID[d].label}.`, 'DRAWER_NEGATIVE');
-      }
+      for (const [d, q] of Object.entries(pieces)) net[d] = sign * q;
       // money collected from a person is a cash receipt: it gets the next receipt number
       const serial = sign > 0 ? this._takeSerial(day, 'receipt') : null;
       const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: sign * amount, balanceDelta: sign * amount, remark, serial });
@@ -300,12 +291,8 @@ function install(LedgerService) {
       const day = this._openDay(input);
       const bank = this.repo.listGet('bank_accounts', input.bankAccountId);
       if (!bank || !bank.active) throw new UserError('That bank account is not available.');
-      const counts = this.repo.drawerCounts();
       const net = {};
-      for (const [d, q] of Object.entries(pieces)) {
-        net[d] = -q;
-        if ((counts[d] || 0) - q < 0) throw new UserError(`The drawer has only ${counts[d] || 0} of ${BY_ID[d].label}.`, 'DRAWER_NEGATIVE');
-      }
+      for (const [d, q] of Object.entries(pieces)) net[d] = -q;
       const serial = this._takeSerial(day, `bank:${bank.id}`);          // contra entry: its bank's own series
       const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'bank_deposit', bankAccountId: bank.id, cashDelta: -amount, bankDelta: amount, reference, remark, serial });
       this.repo.insertPieces(entryId, net);
@@ -326,12 +313,10 @@ function install(LedgerService) {
     const remark = text(input.remark, 200, 'The remark');
     return this.store.transaction(() => {
       const day = this._openDay(input);
-      const counts = this.repo.drawerCounts();
       const net = {};
       for (const d of DENOMS) {
         const q = (inn[d.id] || 0) - (out[d.id] || 0);
         if (q) net[d.id] = q;
-        if ((counts[d.id] || 0) + q < 0) throw new UserError(`The drawer has only ${counts[d.id] || 0} of ${d.label}.`, 'DRAWER_NEGATIVE');
       }
       if (!Object.keys(net).length) throw new UserError('Out and in are the same notes. Nothing to exchange.');
       const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'exchange', cashDelta: 0, remark });

@@ -4,7 +4,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
 const root = path.join(__dirname, '..');
-const out = path.join(root, 'docs', 'screens');
+const out = process.env.SHOTS_OUT || path.join(root, 'docs', 'screens');
 fs.mkdirSync(out, { recursive: true });
 
 const testKeystore = { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(`TEST:${t}`), decryptString: (b) => b.toString().replace(/^TEST:/, '') };
@@ -29,8 +29,6 @@ async function seed(dir) {
   pay(ravi, 1244, [{ expenseTypeId: exp.Travel, amount: 900 }, { expenseTypeId: exp.Food, amount: 344 }]);
   pay(meena, 560, [{ expenseTypeId: exp.Stationery, amount: 560 }]);
   L.saveDeposit({ bankAccountId: L.lists().banks[0].id, pieces: { N500: 10 }, reference: 'SL-1042' });
-  const info = L.dayInfo();
-  L.closeDay({ day: info.day, counted: Object.fromEntries(info.expected.map((d) => [d.id, d.expected])), tallyBalance: info.expectedTotal });
   shift = 0; // today
   const branch = L.saveListItem({ list: 'branches', name: 'Mysore' }).id;
   L.saveCashIn({ source: 'branch', branchId: branch, pieces: { N500: 8, N200: 5 } });
@@ -47,24 +45,28 @@ async function seed(dir) {
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
   const settle = () => page.waitForTimeout(500);
   await page.waitForSelector('#u');
+  await settle(); await shot('signin-dark');
   await page.fill('#u', 'demo'); await page.fill('#p', '1234'); await page.keyboard.press('Enter');
   await page.waitForSelector('.menu');
   if (await page.locator('.overlay h2').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
   await settle(); await shot('gateway-dark');
 
   await page.keyboard.press('v'); await page.waitForSelector('input'); await page.keyboard.type('rav'); await settle(); await shot('voucher-person-dark');
-  await page.keyboard.press('Enter'); await page.keyboard.type('244'); await page.keyboard.press('Enter'); await page.waitForTimeout(900); await shot('voucher-payout-dark');
+  await page.keyboard.press('Enter'); await page.keyboard.type('244'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.card-opt'); await settle(); await shot('voucher-payout-dark');
+  await page.keyboard.press('Enter'); await page.waitForSelector('.live.ok'); await page.evaluate(() => document.querySelector('.live.ok').scrollIntoView({ block: 'end' })); await settle(); await shot('voucher-notes-dark');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   while (!(await page.locator('.menu').count())) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); if (await page.locator('.overlay h2').count()) await page.keyboard.press('y'); }
 
-  await page.keyboard.press('Control+t'); await page.waitForSelector('input[aria-label="Tally balance"]'); await settle(); await shot('tally-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
-  await page.keyboard.press('c'); await page.waitForSelector('table.grid'); await page.keyboard.press('Alt+e'); await settle(); await shot('dayclose-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
+  await page.keyboard.press('b'); await page.waitForSelector('.reportview table'); await settle(); await shot('cashbook-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
+  await page.keyboard.press('p'); await page.waitForTimeout(800); await settle(); await shot('people-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
+  await page.keyboard.press('e'); await page.waitForSelector('tr[data-id]'); await settle(); await shot('entries-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   await page.keyboard.press('r'); await page.waitForSelector('select[aria-label="Report"]'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
   await page.waitForSelector('.reportview table'); await settle(); await shot('reports-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   await page.keyboard.press('s'); await page.waitForSelector('input[data-key="rounding_step"]'); await settle(); await shot('settings-dark'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
 
   await page.click('button[title="Switch theme"]'); await settle(); await shot('gateway-light');
-  await page.keyboard.press('c'); await page.waitForSelector('table.grid'); await page.keyboard.press('Alt+e'); await settle(); await shot('dayclose-light'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
+  await page.keyboard.press('e'); await page.waitForSelector('tr[data-id]'); await settle(); await shot('entries-light'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   await page.keyboard.press('r'); await page.waitForSelector('select[aria-label="Report"]');
   await page.selectOption('select[aria-label="Report"]', 'denomination'); await page.click('button.primary'); await page.waitForSelector('.reportview table'); await settle(); await shot('reports-light'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   await page.keyboard.press('s'); await page.waitForSelector('input[data-key="rounding_step"]'); await page.keyboard.press('Alt+5'); await page.waitForSelector('text=Backups are OFF'); await settle(); await shot('backup-light');

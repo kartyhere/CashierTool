@@ -1,6 +1,6 @@
 'use strict';
 // Cash book on the menu (B): every entry of a day, or of several days, in order, with the cash balance after each one:
-// opening, each receipt and payment, start counts, closing. PDF and Excel for the auditors.
+// opening, each receipt and payment, closing. PDF and Excel for the auditors.
 (function () {
   const A = window.CashDeskApp;
   const { h, api, Keys } = A;

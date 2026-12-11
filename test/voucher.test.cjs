@@ -62,7 +62,6 @@ test('voucher rules', async () => {
   const ravi = a.person('Ravi');
   assert.throws(() => a.ledger.saveVoucher({ personId: ravi, amount: 100, give: { N100: 1 }, lines: [] }), /expense line/);
   assert.throws(() => a.ledger.saveVoucher({ personId: ravi, amount: 100, give: { N100: 1 }, lines: [{ expenseTypeId: a.expense, amount: 90 }] }), /add up/);
-  assert.throws(() => a.pay(ravi, 100, { N500: 99 }), (e) => e.code === 'DRAWER_NEGATIVE');
   assert.throws(() => a.pay(9999, 100, { N100: 1 }), /person/);
   assert.throws(() => a.pay(ravi, 0, {}), /amount/);
   assert.throws(() => a.pay(ravi, 1.5, {}), /amount/);
@@ -74,13 +73,23 @@ test('voucher rules', async () => {
   assert.throws(() => a.pay(ravi, 100, { N100: 1 }), /person/);
 });
 
-test('a balance outside the limit needs a second yes and is flagged', async () => {
+test('a balance outside the limit is saved as entered, with no second yes and no flag', async () => {
   const a = await ready();
   const ravi = a.person('Ravi');
-  assert.throws(() => a.pay(ravi, 100, { N50: 1 }), (e) => e.code === 'CONFIRM_LIMIT' && e.newBalance === 50);
-  const r = a.pay(ravi, 100, { N50: 1 }, { confirmLimit: true });
+  const r = a.pay(ravi, 100, { N50: 1 });
   assert.equal(r.newBalance, 50);
-  assert.equal(a.ledger.entries().entries.find((x) => x.type === 'voucher').flag, 'outside_limit');
+  assert.equal(a.ledger.entries().entries.find((x) => x.type === 'voucher').flag, null);
+});
+
+test('notes the drawer does not show can still be entered; the suggestion then uses all notes', async () => {
+  const a = await ready({ N100: 1 });
+  const ravi = a.person('Ravi');
+  const p = a.ledger.previewVoucher({ personId: ravi, amount: 700 });
+  assert.equal(p.candidates[0].payout, 700);
+  assert.equal(p.candidates[0].fromDrawer, false);
+  assert.deepEqual(p.candidates[0].breakups[0], { N500: 1, N200: 1 }, 'a breakup is still suggested');
+  a.pay(ravi, 700, { N500: 1, N200: 1 });
+  assert.equal(a.ledger.drawer().rows.find((x) => x.id === 'N500').qty, -1, 'the drawer shows what is missing');
 });
 
 test('a payout of 0 is allowed when the balance covers the voucher', async () => {
@@ -127,23 +136,22 @@ test('settle works both ways and moves the drawer', async () => {
   assert.equal(a.ledger.personHistory({ id: ravi }).person.balance, 50);
   assert.equal(a.ledger.dashboard().figures.receipts, 50);
   assert.equal(a.ledger.dashboard().figures.payments, 30);
-  assert.throws(() => a.ledger.saveSettle({ personId: ravi, direction: 'pay', pieces: { N500: 99 } }), (e) => e.code === 'DRAWER_NEGATIVE');
 });
 
-test('deleting a voucher gives the notes and the balance back; blocked if it would break the drawer', async () => {
+test('deleting a voucher gives the notes and the balance back, even after the notes were paid out', async () => {
   const a = await ready();
   const ravi = a.person('Ravi');
   const total = a.ledger.dashboard().drawer.total;
   const r = a.pay(ravi, 240, { N200: 1, N20: 2 });
-  a.ledger.cancelEntry({ id: r.id, reason: 'wrong entry' });
+  a.ledger.deleteEntry({ id: r.id });
   assert.equal(a.ledger.dashboard().drawer.total, total);
   assert.equal(a.ledger.personHistory({ id: ravi }).person.balance, 0);
-  // a change-back voucher whose notes were then paid out cannot be deleted
   const b = await ready({ N500: 1, N100: 1 });
   const p = b.person('Sita');
-  const v = b.pay(p, 300, { N500: 1 }, { back: { N200: 1 } });         // paid 300, drawer gains one N200
+  const v = b.pay(p, 300, { N500: 1 }, { back: { N200: 1 } });
   b.ledger.saveSettle({ personId: p, direction: 'pay', pieces: { N200: 1 } });
-  assert.throws(() => b.ledger.cancelEntry({ id: v.id, reason: 'wrong entry' }), (e) => e.code === 'DRAWER_NEGATIVE');
+  b.ledger.deleteEntry({ id: v.id });
+  assert.equal(b.ledger.drawer().rows.find((x) => x.id === 'N200').qty, -1);
 });
 
 test('upgrade from version 2: the data stays and the flag column appears', async () => {
@@ -256,7 +264,7 @@ test('a single voucher needs no voucherNo and stores none of the parts', async (
   assert.equal(e.lines[0].voucherNo, 1);
 });
 
-test('split later, then add the split afterwards; permission and closed day rules', async () => {
+test('split later, then add the split afterwards; permission rules', async () => {
   const a = await ready();
   const ravi = a.person('Ravi');
   const r = a.ledger.saveVoucher({ personId: ravi, amount: 120, parts: [70, 50], give: { N100: 1, C10: 2 }, lines: [], splitLater: true });
@@ -271,7 +279,7 @@ test('split later, then add the split afterwards; permission and closed day rule
   const e = a.ledger.entries().entries.find((x) => x.id === id);
   assert.equal(e.lines.length, 2);
   assert.equal(e.remark, 'fixed later');
-  // a cashier without the right cannot edit; with the right can; a closed day cannot be edited by anyone
+  // a cashier without the right cannot edit; with the right can
   a.ledger.userSave({ username: 'meena', password: 'abcd', role: 'cashier' });
   const meena = a.ledger.usersList().users.find((u) => u.username === 'meena');
   assert.equal(meena.canEdit, true);                                    // default: allowed
@@ -284,10 +292,6 @@ test('split later, then add the split afterwards; permission and closed day rule
   a.ledger.userSave({ id: meena.id, canEdit: true });
   a.auth.signOut(); a.auth.signIn({ username: 'meena', password: 'abcd' });
   a.ledger.editVoucherSplit({ id, lines: split });
-  a.auth.signOut(); a.auth.signIn({ username: 'karthik', password: '1234' });
-  const day = a.ledger.today();
-  a.ledger.closeDay({ day, counted: a.ledger.drawer().rows.reduce((o, r) => ({ ...o, [r.id]: r.qty }), {}), confirm: true });
-  assert.throws(() => a.ledger.editVoucherSplit({ id, lines: split }), /closed/);
 });
 
 test('several vouchers in one go: one payment voucher number for each voucher', async () => {
@@ -333,5 +337,4 @@ test('correct a person balance: no cash moves, kept as an entry with the reason'
   assert.equal(a.ledger.dashboard().drawer.total, drawer);
   assert.equal(a.ledger.dashboard().figures.closing, drawer);
   assert.throws(() => a.ledger.correctBalance({ id: ravi, balance: -15, reason: 'again' }), /already/);
-  assert.equal(a.store.all("SELECT * FROM audit_log WHERE action = 'balance_correction'").length, 1);
 });

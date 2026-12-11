@@ -45,7 +45,7 @@ function particulars(e) {
   else if (e.type === 'bank_deposit') bits.push(e.bank_name);
   else if (e.type === 'settle') bits.push(e.person_name, e.flag === 'balance_correction' ? 'balance corrected (no cash)' : e.cash_delta > 0 ? 'collected' : 'paid');
   else if (e.type === 'exchange') bits.push('Notes changed');
-  else if (e.type === 'count_adjust') bits.push(e.flag === 'outside_start' ? 'Start count: changes made outside Cash Desk' : e.flag === 'handback' ? 'Difference at hand back' : 'Difference at day close');
+  else if (e.type === 'count_adjust') bits.push(e.flag === 'outside_start' ? 'Start count: changes made outside Cash Desk (before 0.22)' : e.flag === 'handback' ? 'Difference at hand back (before 0.22)' : 'Difference at day close (before 0.22)');
   if (e.reference) bits.push(`Ref ${e.reference}`);
   if (e.remark && e.type !== 'count_adjust') bits.push(e.remark);
   if (e.cancelled_at) bits.push('CANCELLED later');
@@ -53,12 +53,11 @@ function particulars(e) {
 }
 
 const BUILDERS = {
-  // Every entry of each day in order, with the cash balance after it: opening, each receipt and payment, start counts, closing.
-  cashledger({ entries, repo, from, to }) {
+  // Every entry of each day in order, with the cash balance after it: opening, each receipt and payment, closing.
+  cashledger({ entries, repo }) {
     const deltas = repo.entryDeltas();
     const numbers = repo.numbersByEntry();
     const { numbersLabel } = require('./audit');
-    const closes = new Map(repo.dayClosesRange(from, to).map((c) => [c.day, c]));
     const money = (k, l) => col(k, l, 'money');
     const columns = [col('time', 'Time'), col('no', 'No.'), col('type', 'Type'), col('particulars', 'Particulars'), col('by', 'By'), money('receipt', 'Receipt'), money('payment', 'Payment'), money('balance', 'Balance')];
     const sections = []; const summary = [];
@@ -70,7 +69,6 @@ const BUILDERS = {
       let balance = base;
       const rows = [];
       if (base !== 0 || !list.some((e) => e.type === 'opening')) rows.push({ time: '', no: '', type: 'Opening balance', particulars: 'Brought forward from the last day', by: '', receipt: null, payment: null, balance });
-      const stints = repo.stintsOf(day);
       let rec = 0, pay = 0;
       for (const e of list) {
         const d = Number(e.cash_delta);
@@ -80,43 +78,24 @@ const BUILDERS = {
         const nums = numbers.get(Number(e.id)) || [];
         rows.push({ time: timeOf(e.created_at), no: numbersLabel(nums) || e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
           receipt: d > 0 ? d : null, payment: d < 0 ? -d : null, balance });
-        for (const st of stints.filter((x) => Number(x.adjust_id) === Number(e.id))) {
-          const c = JSON.parse(st.counted_json); const counted = DENOMS.reduce((t, x) => t + x.value * (c[x.id] || 0), 0);
-          rows.push({ time: timeOf(st.started_at), no: '', type: `Start count (${st.kind === 'full' ? 'full day' : 'half day'})`, particulars: `Drawer counted: ₹${counted.toLocaleString('en-IN')}`, by: st.user_name, receipt: null, payment: null, balance });
-        }
       }
-      for (const st of stints.filter((x) => !list.some((e) => Number(e.id) === Number(x.adjust_id)))) {
-        // a start count that matched the books exactly and came after the day's last entry shown here
-        const c = JSON.parse(st.counted_json); const counted = DENOMS.reduce((t, x) => t + x.value * (c[x.id] || 0), 0);
-        rows.push({ time: timeOf(st.started_at), no: '', type: `Start count (${st.kind === 'full' ? 'full day' : 'half day'})`, particulars: `Drawer counted: ₹${counted.toLocaleString('en-IN')} (matched the books)`, by: st.user_name, receipt: null, payment: null, balance });
-      }
-      const close = closes.get(day);
-      const closedNote = close && close.status === 'closed' ? `Day closed · counted ₹${JSON.parse(close.counted_json).total.toLocaleString('en-IN')}` : 'Day not closed yet';
-      rows.push({ time: '', no: '', type: 'Closing balance', particulars: closedNote, by: '', receipt: null, payment: null, balance });
+      rows.push({ time: '', no: '', type: 'Closing balance', particulars: 'Carried forward to the next day', by: '', receipt: null, payment: null, balance });
       const label = new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       sections.push({ heading: `${label} · opening ₹${base.toLocaleString('en-IN')} · closing ₹${balance.toLocaleString('en-IN')}`, columns, rows, totals: { receipt: rec, payment: pay } });
-      summary.push({ day, opening: base, receipts: rec, payments: pay, closing: balance, status: close && close.status === 'closed' ? 'Closed' : 'Open' });
+      summary.push({ day, opening: base, receipts: rec, payments: pay, closing: balance });
     }
     if (summary.length > 1) {
-      sections.push({ heading: 'Period summary', columns: [col('day', 'Day'), money('opening', 'Opening'), money('receipts', 'Receipts'), money('payments', 'Payments'), money('closing', 'Closing'), col('status', 'Status')],
+      sections.push({ heading: 'Period summary', columns: [col('day', 'Day'), money('opening', 'Opening'), money('receipts', 'Receipts'), money('payments', 'Payments'), money('closing', 'Closing')],
         rows: summary, totals: { receipts: sum(summary, 'receipts'), payments: sum(summary, 'payments') } });
     }
     return sections;
   },
 
-  cashbook({ entries, repo, from, to }) {
+  cashbook({ entries, repo }) {
     const deltas = repo.entryDeltas();
-    const numbers = repo.numbersByEntry();
-    const { numbersLabel } = require('./audit');
-    const closes = new Map(repo.dayClosesRange(from, to).map((c) => [c.day, c]));
-    const checks = repo.tallyRange(from, to);
     const rows = days(entries).map((day) => {
       const f = figures(deltas, day);
-      const c = closes.get(day);
-      const last = checks.filter((t) => t.day === day).pop();
-      const tally = c && c.tally_balance !== null ? c.tally_balance : last ? last.tally_balance : null;
-      return { day, opening: f.opening, receipts: f.receipts, payments: f.payments, deposits: f.deposits, closing: f.closing,
-        tally, difference: tally === null ? null : f.closing - tally, status: c && c.status === 'closed' ? 'Closed' : 'Open' };
+      return { day, opening: f.opening, receipts: f.receipts, payments: f.payments, deposits: f.deposits, closing: f.closing };
     });
     const money = (k, l) => col(k, l, 'money');
     const inflow = entries.filter((e) => e.type === 'cash_in' || (e.type === 'settle' && e.cash_delta > 0));
@@ -127,43 +106,38 @@ const BUILDERS = {
     const list = (m) => [...m].map(([name, g]) => ({ name, count: g.count, amount: g.amount }));
     return [
       { heading: 'Day by day', columns: [col('day', 'Day'), money('opening', 'Opening'), money('receipts', 'Receipts'), money('payments', 'Payments'), money('deposits', 'Bank deposits'),
-        money('closing', 'Closing'), money('tally', 'Tally'), money('difference', 'App − Tally'), col('status', 'Status')],
+        money('closing', 'Closing')],
       rows, totals: { receipts: sum(rows, 'receipts'), payments: sum(rows, 'payments'), deposits: sum(rows, 'deposits') } },
       { heading: 'Receipts by source', columns: [col('name', 'Source'), col('count', 'Entries', 'int'), money('amount', 'Amount')], rows: list(bySource), totals: { amount: sum(list(bySource), 'amount') } },
       { heading: 'Payments', columns: [col('name', 'Kind'), col('count', 'Entries', 'int'), money('amount', 'Amount')], rows: list(byPay), totals: { amount: sum(list(byPay), 'amount') } },
       { heading: 'Bank deposits', columns: [col('name', 'Bank'), col('count', 'Deposits', 'int'), money('amount', 'Amount')], rows: list(byBank), totals: { amount: sum(list(byBank), 'amount') } },
-      { heading: 'Tally checks', columns: [col('day', 'Day'), col('time', 'Time'), money('system', 'App'), money('tally', 'Tally'), money('difference', 'App − Tally'), col('remark', 'Remark'), col('by', 'By')],
-        rows: checks.map((t) => ({ day: t.day, time: timeOf(t.at), system: t.system_balance, tally: t.tally_balance, difference: t.system_balance - t.tally_balance, remark: t.remark || '', by: t.user_name })) },
     ];
   },
 
   denomination({ entries, repo, from, to }) {
     const pieces = repo.reportPieces(from, to);
-    const closes = new Map(repo.dayClosesRange(from, to).map((c) => [c.day, c]));
     const rows = []; const totals = [];
     for (const day of days(entries)) {
       const open = repo.openingPieces(day);
       const inn = {}; const out = {};
       for (const p of pieces) {
-        if (p.day !== day || p.type === 'opening' || p.type === 'count_adjust') continue;
+        if (p.day !== day || p.type === 'opening') continue;
         const bucket = p.qty > 0 ? inn : out;
         bucket[p.denom_id] = (bucket[p.denom_id] || 0) + Math.abs(p.qty);
       }
-      const c = closes.get(day) && closes.get(day).status === 'closed' ? JSON.parse(closes.get(day).counted_json).pieces : null;
-      const t = { day, opening: 0, in: 0, out: 0, expected: 0, counted: c ? 0 : null, difference: c ? 0 : null };
+      const t = { day, opening: 0, in: 0, out: 0, closing: 0 };
       for (const d of DENOMS) {
-        const o = open[d.id] || 0; const i = inn[d.id] || 0; const u = out[d.id] || 0; const exp = o + i - u; const cn = c ? (c[d.id] || 0) : null;
-        t.opening += o * d.value; t.in += i * d.value; t.out += u * d.value; t.expected += exp * d.value;
-        if (c) { t.counted += cn * d.value; t.difference += (cn - exp) * d.value; }
-        if (o || i || u || exp || cn) rows.push({ day, denom: d.label, opening: o, in: i, out: u, expected: exp, counted: cn, difference: c ? cn - exp : null });
+        const o = open[d.id] || 0; const i = inn[d.id] || 0; const u = out[d.id] || 0; const c = o + i - u;
+        t.opening += o * d.value; t.in += i * d.value; t.out += u * d.value; t.closing += c * d.value;
+        if (o || i || u || c) rows.push({ day, denom: d.label, opening: o, in: i, out: u, closing: c });
       }
       totals.push(t);
     }
     const money = (k, l) => col(k, l, 'money');
     return [
       { heading: 'By note and coin (pieces)', columns: [col('day', 'Day'), col('denom', 'Note / coin'), col('opening', 'Opening', 'int'), col('in', 'In', 'int'), col('out', 'Out', 'int'),
-        col('expected', 'Expected', 'int'), col('counted', 'Counted', 'int'), col('difference', 'Difference', 'int')], rows },
-      { heading: 'Day totals (rupees)', columns: [col('day', 'Day'), money('opening', 'Opening'), money('in', 'In'), money('out', 'Out'), money('expected', 'Expected'), money('counted', 'Counted'), money('difference', 'Difference')], rows: totals },
+        col('closing', 'Closing', 'int')], rows },
+      { heading: 'Day totals (rupees)', columns: [col('day', 'Day'), money('opening', 'Opening'), money('in', 'In'), money('out', 'Out'), money('closing', 'Closing')], rows: totals },
       { heading: `Bank balances at ${to}`, columns: [col('name', 'Bank'), money('balance', 'Balance')], rows: repo.banksAsOf(to), totals: { balance: sum(repo.banksAsOf(to), 'balance') } },
     ];
   },

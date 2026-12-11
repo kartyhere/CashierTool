@@ -1,46 +1,31 @@
 # Cash Desk
 
-A portable Windows app for the head-office cashier. It keeps one cash drawer note by note, pays approved vouchers with a suggested breakup, keeps a running balance for each person, records cash in and bank deposits, checks the cash against Tally, closes the day with a physical count, and prints nine reports. Separate from BOH: its own database and its own login. Everything works from the keyboard, in the style of Tally.
+A portable Windows app for the head-office cashier, built for data entry. Enter payment vouchers and cash receipts with every note and coin counted, keep a running balance for each person, record bank deposits and exchanges, and see where the cash went in the cash book. Nothing has to be reconciled or closed. Separate from BOH: its own database and its own login. Everything works from the keyboard, in the style of Tally.
 
 All screenshots below use dummy data (invented names and amounts).
 
 | | |
 |---|---|
-| ![Gateway, dark](docs/screens/gateway-dark.png) | ![Gateway, light](docs/screens/gateway-light.png) |
-| ![Voucher, payout choices](docs/screens/voucher-payout-dark.png) | ![Day close](docs/screens/dayclose-dark.png) |
-| ![Reports](docs/screens/reports-dark.png) | ![Backup settings](docs/screens/backup-light.png) |
+| ![Home, dark](docs/screens/gateway-dark.png) | ![Home, light](docs/screens/gateway-light.png) |
+| ![Voucher, payout choices](docs/screens/voucher-payout-dark.png) | ![Voucher, notes and coins](docs/screens/voucher-notes-dark.png) |
+| ![Cash book](docs/screens/cashbook-dark.png) | ![Entries, light](docs/screens/entries-light.png) |
 
 ## What it does
 
-- **Voucher (F5 / V):** find the person, enter the amount, pick one of three rounded payouts (to ₹10; the difference stays as that person's balance), see the notes to give, split into expense lines, confirm.
+- **Voucher (F5 / V):** find the person, enter the amount, pick one of three rounded payouts (to ₹10; the difference stays as that person's balance), see the notes to give, split into expense lines, confirm. The drawer may go short: a real payment can always be entered.
 - **Cash in (F6 / I), Bank deposit (F4 / D), Exchange (X):** every note and coin counted; the drawer and the bank balances move with them.
-- **Tally check (T or Ctrl+T) and morning check:** compare the app with Tally at any time; from 9:15 the app asks for yesterday's Tally balance and asks again every 30 minutes until it is entered.
-- **Day close (C):** count the drawer, compare with the books and Tally, close. A difference becomes an adjustment so the next day opens on the real count. An admin can reopen a day with a reason.
-- **Reports (R):** cash book, denomination report, day entries, voucher register, payments by person, expense summary, receipts by source, bank deposits, person balances. Each as PDF or Excel.
-- **Service payment (F):** load the party codes Excel once, then each month's Excel file. Shows what to pay each bank account (Taxable, TDS 2% rounded up, To pay), lists every row that could not be placed, flags the dealer's remarks, matches the bank's UTR file (UTR per bank account, returned payments first), searches an invoice number (or party) and copies its UTR with Enter, and exports Excel / PDF.
-- **Number register (N):** every numbered entry of every series (payment vouchers, cash receipts, contra entries per bank account) in one table; filter, sort by any column, PDF and Excel.
-- **Cash book (B):** one day or several: every entry in order with the cash balance after it, opening to closing; PDF and Excel for the auditors.
-- **Audit (A):** nothing is ever deleted. Cancelled entries (a short list, Enter for every detail), voucher versions compared side by side, the audit log with a chain check and Excel / PDF export, month close (a closed month never reopens) and gaps in voucher numbers.
-- **Settings (S, admin; an auditor may look):** limits and times, users (admin, cashier, auditor), hide notes and coins, lists, backups, voucher and receipt number formats.
+- **Entries (E):** the day's entries. Enter shows one in full, E edits a voucher's expense split, Delete removes an entry (it is kept in the database, marked deleted, and leaves every total).
+- **Entry date (F2 on the home screen):** enter a slip found later on its own earlier date. New entries go on that date until you go back to today. A date that has not come yet is refused.
+- **People (P):** everyone with their balance; add, rename, settle, or correct a balance.
+- **Cash book (B):** one day or several: every entry in order with the cash balance after it, opening to closing; PDF and Excel.
+- **Reports (R):** cash book, denomination report (opening, in, out and closing for each note and coin), day entries, voucher register, payments by person, expense summary, receipts by source, bank deposits, person balances. Each as PDF or Excel.
+- **Service payment (F):** load the party codes Excel once, then each month's Excel file. Shows what to pay each bank account, matches the bank's UTR file, searches an invoice number and copies its UTR, and exports Excel / PDF.
+- **Number register (N):** every numbered entry of every series (payment vouchers, cash receipts, contra entries per bank account) in one table; filter, sort, PDF and Excel.
+- **Settings (S, admin; an auditor may look):** limits, users (admin, cashier, auditor), hide notes and coins, lists, backups, voucher and receipt number formats.
 
-### Start count (full day or half day)
+### The look
 
-Each time you take over the desk, a pop-up asks you to count the drawer by note and coin. Before 12:00 (a setting) it is a full day and the count is today's opening; after 12:00 it is a half day from the cash the cashier left. The difference from the books is recorded as "Outside Cash Desk (start count)", not as your shortage, and your own work is reconciled from your count. Asked once per stint; the Tally check follows as an optional second step. In Day close, Alt+H hands back to the cashier without closing the day.
-
-![Half day start count](docs/screens/start-count-half-day.png)
-
-### Audit rules
-
-- **No delete.** In Entries, Delete *cancels*: the entry stays, marked CANCELLED, and a separate cancellation entry dated today takes its amount, notes, balance and expense lines back out. A reason is required.
-- **Edits are kept.** Every voucher edit is a new version; H in Entries (or in an entry's details) compares the original with any later version, changed rows marked.
-- **Auditor role.** Sees every screen, report, cancelled entry, closed month and the audit log. Cannot save, edit, cancel, close or change settings: the main process refuses every changing call from an auditor.
-- **Month close.** Audit → Month close. Every day of the month must be closed and months close in order. A closed month never reopens; the database itself refuses any change dated in it.
-- **Numbering.** Settings → Numbering, one series each for payment vouchers, cash receipts (Cash in, and cash collected in Settle) and contra entries of each own bank account (deposits and withdrawals): prefix, financial year in the number (restarts every 1 April) or one running series, digits, next number (forward only). A cancelled voucher keeps its number.
-- **Audit log chain.** Each log line carries a hash of the one before, so a line changed or removed outside the app is found (Audit → Audit log shows the check).
-
-![Cancelled entry in full](docs/screens/audit-cancelled-detail.png)
-
-![Voucher versions compared](docs/screens/audit-versions.png)
+Each note and coin keeps its real colour everywhere it appears (₹500 stone grey, ₹200 yellow, ₹100 lavender, ₹50 blue, ₹20 lime, ₹10 brown, coins in metal tones). Titles and big figures are Plus Jakarta Sans, text and tables Inter, key caps Geist Mono. Dark and light themes; the button at the bottom of the menu switches.
 
 ## Keys
 
@@ -48,31 +33,33 @@ Each time you take over the desk, a pop-up asks you to count the drawer by note 
 |---|---|
 | Enter / Backspace on an empty box | next field / previous field |
 | Esc | back (or cancel a box) |
-| Letters on the Gateway | jump to that item (V, I, D, X, T, E, B, N, P, C, R, A, F, S) |
-| In Entries: Enter, H, Delete | full details, compare versions, cancel (never delete) |
+| Letters on the home screen | jump to that item (V, I, D, X, E, B, N, P, R, F, S) |
+| F2 on the home screen | entry date for new entries |
+| In Entries: Enter, E, Delete | full details, edit a voucher's split, delete |
 | F5, F6, F4 | voucher, cash in, bank deposit |
-| Ctrl+T, Ctrl+L | Tally check, lock |
+| Ctrl+L | lock |
 | Alt+P / Alt+X | export the report as PDF / Excel |
 | Alt+Left / Alt+Right | change tab in Settings |
 
 ## Data and backups
 
 - Data is in `%APPDATA%\Cash Desk`, sealed with AES-256-GCM. The key belongs to the Windows account, so the data folder does not open on another PC.
-- Backups are the way to move or recover the data. Set a backup password in Settings, Backup. A backup is made after each day close and when you quit (newest 30 kept, in the data folder's `backups` unless you choose another). A backup restores on any PC with that password. Write the password down: it cannot be recovered.
-- Money is whole rupees. The drawer and every balance are added up from the entries, never stored as totals. Nothing is ever deleted: a wrong entry is cancelled by a separate entry, and the database refuses deletes of entries, versions, closed months and the audit log.
+- Backups are the way to move or recover the data. Set a backup password in Settings, Backup. A backup is made when you quit (newest 30 kept, in the data folder's `backups` unless you choose another). A backup restores on any PC with that password. Write the password down: it cannot be recovered.
+- Money is whole rupees. The drawer and every balance are added up from the entries, never stored as totals. A deleted entry stays in the database, marked deleted, and is left out of every total; the database refuses to remove entry rows.
 
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (144).
+- `npm test` runs the tests (126).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
 - `scripts/ui-smoke*.cjs` drive the real app with Playwright; `scripts/demo-shots.cjs` makes the screenshots above.
 
 ## Not built
 
-- Editing amounts or notes of a saved entry: cancel it and enter it again (a voucher's expense split and remark can be edited, with every version kept).
-- The yearly archive (moving the year before last into a sealed archive file). Nothing can be archived before 1 April 2028, and the balances carried forward have to be exact, so it comes as its own release.
-- A manager login. The day-close PDF has Cashier and Manager signature lines instead.
+- Editing amounts or notes of a saved entry: delete it and enter it again (a voucher's expense split and remark can be edited).
+- The yearly archive (moving the year before last into a sealed archive file).
+
+Records from before 0.22 (day closes, tally checks, start counts, voucher versions and the audit log) are kept in the database but no longer shown or used.
 
 See CHANGES.md for the history.

@@ -4,20 +4,14 @@
   const { h } = window.CashDeskDom;
   const Keys = window.CashDeskKeys;
   const raw = window.cashdesk;
-  // Saving on a new day while an earlier day is still open: an admin can go on by giving a reason, anyone else is told to close it.
-  const guarded = (fn) => async (data) => {
-    try { return await fn(data); } catch (e) {
-      if (e.code !== 'EARLIER_OPEN' || !session || session.role !== 'admin') throw e;
-      const reason = await promptDialog({ title: 'An earlier day is not closed', label: `${e.message} Reason to go on anyway (admin only):` });
-      if (!reason || reason.trim().length < 3) throw e;
-      return fn({ ...data, skipEarlierReason: reason });
-    }
-  };
+  // Entry date: entries go on today unless the person picks an earlier date with F2 on the Gateway. Every save carries it.
+  let entryDay = null;            // null = today; otherwise 'YYYY-MM-DD'
+  const dated = (fn) => (data) => fn(entryDay ? { ...data, day: entryDay } : data);
   const api = {
     ...raw,
-    cashIn: { ...raw.cashIn, save: guarded(raw.cashIn.save) }, voucher: { ...raw.voucher, save: guarded(raw.voucher.save) },
-    deposit: { ...raw.deposit, save: guarded(raw.deposit.save) }, exchange: { ...raw.exchange, save: guarded(raw.exchange.save) },
-    settle: { ...raw.settle, save: guarded(raw.settle.save) },
+    cashIn: { ...raw.cashIn, save: dated(raw.cashIn.save) }, voucher: { ...raw.voucher, save: dated(raw.voucher.save) },
+    deposit: { ...raw.deposit, save: dated(raw.deposit.save) }, exchange: { ...raw.exchange, save: dated(raw.exchange.save) },
+    settle: { ...raw.settle, save: dated(raw.settle.save) },
   };
   const root = document.getElementById('app');
   const toastEl = document.getElementById('toast');
@@ -59,6 +53,13 @@
     document.documentElement.dataset.theme === 'dark' ? SUN() : MOON());
 
   function show(node) { root.replaceChildren(node); }
+  // 'YYYY-MM-DD' -> 'Fri, 11 Dec 2026'
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function longDay(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${DAYS[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTHS[m - 1]} ${y}`;
+  }
 
   // ---- Setup and sign in -------------------------------------------------------------------------------------
   function entryScreen({ title, hint, fields, submitLabel, onSubmit, extra = null }) {
@@ -79,7 +80,9 @@
     }
     submit.addEventListener('click', go);
     const node = h('div', { class: 'screen entry' },
-      h('div', { class: 'brand' }, h('span', { class: 'mark' }, 'CASH DESK'), h('h1', {}, 'Cash Desk'), h('p', {}, 'Head-office cashier. Drawer, vouchers, deposits and day close in one place.')),
+      h('div', { class: 'brand' },
+        h('span', { class: 'mark', 'aria-hidden': 'true' }, ['N500', 'N200', 'N100', 'N50', 'N20', 'N10'].map((id, i) => h('i', { data: { denom: id }, style: `height:${64 - i * 7}px` }))),
+        h('h1', {}, 'Cash Desk'), h('p', {}, 'Vouchers, cash receipts and people balances, with every note and coin counted.')),
       h('form', { class: 'block card', on: { submit: (e) => e.preventDefault() } },
         h('h2', {}, title),
         hint ? h('p', { class: 'hint' }, hint) : null,
@@ -221,16 +224,15 @@
   // [key, label, function key, screen name or null (arrives in a later phase)]
   const MENU = [
     ['V', 'Voucher', 'F5', 'voucher'], ['I', 'Cash in', 'F6', 'cashin'], ['D', 'Bank deposit', 'F4', 'deposit'], ['X', 'Exchange', '', 'exchange'],
-    ['T', 'Tally check', 'Ctrl+T', 'tally'], ['E', 'Entries', '', 'entries'], ['B', 'Cash book', '', 'cashbook'], ['N', 'Number register', '', 'register'], ['P', 'People', '', 'people'], ['C', 'Day close', '', 'dayclose'],
-    ['R', 'Reports', '', 'reports'], ['A', 'Audit', '', 'audit'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
+    ['E', 'Entries', '', 'entries'], ['B', 'Cash book', '', 'cashbook'], ['N', 'Number register', '', 'register'], ['P', 'People', '', 'people'],
+    ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
   ];
   // What an auditor sees in the menu: everything that only reads.
-  const AUDITOR_MENU = new Set(['entries', 'cashbook', 'register', 'people', 'dayclose', 'reports', 'audit', 'fsc', 'settings']);
+  const AUDITOR_MENU = new Set(['entries', 'cashbook', 'register', 'people', 'reports', 'fsc', 'settings']);
 
   function enterGateway(user) {
-    session = user; locked = false;
+    session = user; locked = false; entryDay = null;
     gateway();
-    setTimeout(checkMorning, 600);
   }
 
   function open(screen) {
@@ -250,16 +252,17 @@
       }, h('span', { class: 'num' }, String(i + 1).padStart(2, '0')), label, h('span', { class: 'key' }, fkey || key))));
 
     const side = h('div', { class: 'dash' });
-    if (auditor) side.append(h('div', { class: 'banner' }, 'Auditor: you can open every screen, report, cancelled voucher and closed month. Nothing can be changed from this account.'));
+    const today = dash ? dash.day : null;
+    side.append(h('div', { class: 'hello' },
+      h('div', {}, h('h1', {}, today ? longDay(today) : 'Cash Desk'), h('p', {}, auditor ? 'Auditor: you can open every screen and report. Nothing can be changed from this account.' : 'Pick a menu item or press its key.')),
+      auditor ? null : h('span', { class: 'dayflag' }, h('span', {}, 'Entries go on'), h('b', {}, entryDay ? longDay(entryDay) : 'today'), h('kbd', {}, 'F2'))));
+    if (entryDay && !auditor) side.append(h('div', { class: 'banner' }, h('span', {}, `New entries go on ${longDay(entryDay)}, not today.`),
+      h('button', { type: 'button', on: { click: () => { entryDay = null; gateway(); } } }, 'Back to today')));
     if (dash) {
-      if (dash.clockBehind) side.append(h('div', { class: 'banner bad' }, "This PC's date is earlier than the last entry. Fix the Windows date and time before adding entries."));
+      if (dash.clockBehind) side.append(h('div', { class: 'banner bad' }, "This PC's date is earlier than the last entry. Check the Windows date and time."));
       if (dash.backupOff && session && session.role === 'admin') {
         side.append(h('div', { class: 'banner' }, h('span', {}, 'Backups are off. Set a backup password so the data can be restored.'),
           h('button', { type: 'button', on: { click: () => Screens.settings.open('backup') } }, 'Settings (S)')));
-      }
-      if (dash.earlierOpen) {
-        side.append(h('div', { class: 'banner bad' }, h('span', {}, `${dash.earlierOpen} is not closed yet. Close it before new entries.`),
-          h('button', { type: 'button', on: { click: () => open('dayclose') } }, 'Day close (C)')));
       }
       if (dash.unsplit) {
         side.append(h('div', { class: 'banner' }, h('span', {}, `${dash.unsplit} voucher${dash.unsplit === 1 ? ' is' : 's are'} not split into expenses yet.`),
@@ -274,38 +277,62 @@
           h('button', { type: 'button', on: { click: () => open('opening') } }, 'Enter it (O)')));
       }
       const f = dash.figures;
-      side.append(
-        h('div', { class: 'block panel' }, h('h3', {}, `Drawer now · ${dash.day}`),
-          h('table', {},
-            h('thead', {}, h('tr', {}, h('th', {}, 'Note / coin'), h('th', { class: 'n' }, 'Count'), h('th', { class: 'n' }, 'Amount'))),
-            h('tbody', {}, dash.drawer.rows.map((r) => h('tr', {}, h('td', {}, r.label), h('td', { class: 'n' }, String(r.qty)), h('td', { class: 'n' }, F.inr(r.amount)))),
-              h('tr', { class: 'total' }, h('td', {}, 'Total'), h('td', {}), h('td', { class: 'n' }, F.inr(dash.drawer.total)))))),
-        h('div', { class: 'figures' },
-          [['Opening', f.opening], ...(f.outside ? [['Outside Cash Desk (start count)', f.outside]] : []), ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing', f.closing]]
-            .map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, F.inr(v))))),
-        dash.banks.length ? h('div', { class: 'figures' }, dash.banks.map((b) => h('div', {}, h('span', {}, b.name), h('b', {}, F.inr(b.balance))))) : null);
+      const stat = (label, value, cls = '') => h('div', { class: `stat ${cls}` }, h('span', {}, label), h('b', {}, F.inr(value)));
+      side.append(h('div', { class: 'stats' },
+        stat('Opening', f.opening), ...(f.outside ? [stat('Count adjustments (before 0.22)', f.outside)] : []),
+        stat('Receipts', f.receipts, 'in'), stat('Payments', f.payments, 'out'), stat('Deposits', f.deposits), stat('Closing', f.closing, 'lead')));
+      const positive = dash.drawer.rows.filter((r) => r.amount > 0);
+      const drawer = h('div', { class: 'block drawer' },
+        h('div', { class: 'head' }, h('h3', {}, 'Drawer now'), h('b', {}, F.inr(dash.drawer.total))),
+        positive.length ? h('div', { class: 'tray-bar', 'aria-hidden': 'true' }, positive.map((r) => h('i', { data: { denom: r.id }, style: `flex:${r.amount} 0 0`, title: r.label }))) : null,
+        dash.drawer.rows.map((r) => h('div', { class: `drow${r.qty < 0 ? ' short' : r.qty === 0 ? ' empty' : ''}`, data: { denom: r.id } },
+          h('span', { class: `sw${r.kind === 'coin' ? ' coin' : ''}` }), h('span', {}, r.label), h('span', { class: 'q' }, `× ${r.qty}`), h('span', { class: 'a' }, F.inr(r.amount)))));
+      side.append(h('div', { class: 'cols2' }, drawer,
+        dash.banks.length ? h('div', { class: 'stack' }, h('div', { class: 'block list-card' }, h('h3', {}, 'Banks'),
+          dash.banks.map((b) => h('div', { class: 'li' }, h('span', {}, b.name), h('b', {}, F.inr(b.balance)))))) : null));
     }
 
+    const tray = () => h('span', { class: 'tray', 'aria-hidden': 'true' }, ['N500', 'N200', 'N100', 'N50', 'N20'].map((id, i) => h('i', { data: { denom: id }, style: `height:${22 - i * 3}px` })));
     const node = h('div', { class: 'screen' },
-      h('div', { class: 'topbar' },
-        h('span', { class: 'who' }, `Signed in: ${session.username}${auditor ? ' (auditor, view only)' : ''}`),
-        h('div', { class: 'tools' },
-          h('button', { type: 'button', on: { click: lockNow } }, 'Lock'),
-          themeButton(),
-          h('button', { type: 'button', on: { click: askSignOut } }, 'Sign out'))),
-      h('div', { class: 'gateway' }, h('h1', {}, 'Gateway'), menu, side),
-      h('div', { class: 'statusbar' }, h('span', {}, 'Enter open'), h('span', {}, 'Letter jump'), auditor ? null : h('span', {}, 'F6 cash in'), h('span', {}, 'Esc sign out'), h('span', {}, 'Ctrl+L lock')));
+      h('div', { class: 'gateway' },
+        h('nav', { class: 'side' },
+          h('div', { class: 'logo' }, tray(), 'Cash Desk'),
+          menu,
+          h('div', { class: 'sidefoot' },
+            h('div', { class: 'who' }, 'Signed in', h('b', {}, `${session.username}${auditor ? ' (auditor, view only)' : ''}`)),
+            h('div', { class: 'tools' },
+              h('button', { type: 'button', on: { click: lockNow } }, 'Lock'),
+              themeButton(),
+              h('button', { type: 'button', on: { click: askSignOut } }, 'Sign out')))),
+        side),
+      h('div', { class: 'statusbar' }, ['Enter open', 'A–Z jump to a menu item', ...(auditor ? [] : ['F6 cash in', 'F2 entry date']), 'Esc sign out', 'Ctrl+L lock'].map(window.CashDeskShared.hint)));
     show(node);
     const hotkeys = auditor ? { 'Ctrl+L': lockNow } : {
       'Ctrl+L': lockNow,
       F5: () => open('voucher'),
       F4: () => open('deposit'),
       F6: () => open('cashin'),
+      F2: pickEntryDay,
     };
     if (dash && !dash.hasOpening) hotkeys.O = () => open('opening');
     Keys.setScreen({ root: node, menu: { root: node }, onEsc: askSignOut, hotkeys });
     node.querySelector('[data-menu-item]').focus();
-    if (!auditor && Date.now() >= startSnooze) setTimeout(() => checkStart(true), 300);
+  }
+
+  // F2: enter on an earlier date (a slip found later). Empty means today. A date that has not come yet is refused when saving.
+  async function pickEntryDay() {
+    const answer = await promptDialog({ title: 'Entry date', label: 'Date for new entries (DD-MM-YYYY). Leave it empty for today.', value: entryDay ? entryDay.split('-').reverse().join('-') : '' });
+    if (answer === null) return;
+    const t = answer.trim();
+    if (!t) { entryDay = null; gateway(); return; }
+    const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t) || null;
+    const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : (/^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null);
+    const d = iso ? new Date(`${iso}T00:00:00`) : null;
+    if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10)) { toast('Type the date as DD-MM-YYYY, for example 15-11-2026'); return; }
+    const today = new Date(); const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (iso > todayIso) { toast('That date has not come yet'); return; }
+    entryDay = iso === todayIso ? null : iso;
+    gateway();
   }
 
   async function askSignOut() {
@@ -314,133 +341,9 @@
     session = null; signInScreen();
   }
 
-  // ---- Morning check: from 9:15 the app asks for Tally's balance for the last working day, and again every 30 minutes ----
-  let morningOpen = false;
-  function morningDialog(st) {
-    return new Promise((resolve) => {
-      const input = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Tally closing balance' });
-      input.addEventListener('input', () => { input.value = F.digitsOnly(input.value).slice(0, 12); });
-      const save = h('button', { class: 'primary', type: 'button' }, 'Save');
-      const later = h('button', { type: 'button' }, 'Later');
-      const error = h('div', { class: 'error', role: 'alert' });
-      const overlay = h('div', { class: 'overlay dim' }, h('div', { class: 'block dialog' },
-        h('h2', {}, 'Morning check'), h('p', {}, `Last working day: ${st.lastDay}${st.closedDay ? ' (closed, counted)' : ' (not closed)'}. Compare with Tally.`),
-        h('div', { class: 'lines' }, [['Opening', st.opening], ...(st.outside ? [['Outside Cash Desk (start count)', st.outside]] : []), ['Receipts', st.receipts], ['Payments and deposits', st.outgo], ['Closing cash', st.closing]].map(([k, v]) => h('div', {}, h('span', {}, k), h('span', {}, F.inr(v))))),
-        h('label', { class: 'field' }, h('span', {}, 'Tally closing balance (₹)'), input), error, h('div', { class: 'row card' }, save, later)));
-      const previous = document.activeElement;
-      let done = false;
-      function finish() { if (done) return; done = true; dialogs.delete(cancel); Keys.setModal(null); overlay.remove(); if (previous && previous.focus && document.contains(previous)) previous.focus(); resolve(); }
-      const cancel = () => { api.morning.snooze().catch(() => {}); finish(); };
-      dialogs.add(cancel);
-      async function submit() {
-        if (!input.value) { error.textContent = 'Enter the Tally balance.'; return; }
-        try {
-          const r = await api.morning.done({ tallyBalance: Number(input.value) });
-          toast(r.difference === 0 ? 'Matches Tally' : `App is ${F.inr(Math.abs(r.difference))} ${r.difference > 0 ? 'more' : 'less'} than Tally`);
-          finish();
-        } catch (e) { error.textContent = e.message; }
-      }
-      save.addEventListener('click', submit);
-      later.addEventListener('click', () => { api.morning.snooze().catch(() => {}); finish(); });
-      document.body.append(overlay);
-      input.focus();
-      Keys.setModal({ onKey(name) {
-        if (name === 'Enter' && document.activeElement === input) { submit(); return true; }
-        if (name === 'Escape') { api.morning.snooze().catch(() => {}); finish(); return true; }
-        return false;
-      } });
-    });
-  }
-  // ---- Start count: each time you take over the desk, count the drawer first (by note and coin). ----
-  // Before the cut-off (12:00): the whole day, the count is today's opening. After it: from the cash the cashier left.
-  // The difference from the books is what the cashier did outside Cash Desk, recorded on its own line. Asked once per stint.
-  function startDialog(st) {
-    return new Promise((resolve) => {
-      const grid = window.CashDeskShared.countGrid();
-      const full = st.kind === 'full';
-      const save = h('button', { class: 'primary', type: 'button' }, 'Save the count');
-      const later = h('button', { type: 'button' }, 'Later');
-      const error = h('div', { class: 'error', role: 'alert' });
-      const overlay = h('div', { class: 'overlay dim' }, h('div', { class: 'block dialog wide' },
-        h('h2', {}, full ? 'Full day: count the cash' : 'Half day: count the cash the cashier left'),
-        h('p', {}, full
-          ? `Opened before ${st.cutoff}, so you are doing the whole day. Count every note and coin in the drawer: this count is today's opening.`
-          : `Opened after ${st.cutoff}, so you take over from here. Count every note and coin the cashier left: your work is reconciled from this count.`),
-        st.willClose && st.willClose.length ? h('p', { class: 'hint' }, `Not closed: ${st.willClose.join(', ')}. ${st.willClose.length === 1 ? 'It is' : 'They are'} closed as the books stand; any difference shows in this count.`) : null,
-        h('p', { class: 'hint' }, 'Any difference from the books is recorded as changes made outside Cash Desk, not as your shortage.'),
-        grid.node, error, h('div', { class: 'row card' }, save, later)));
-      const previous = document.activeElement;
-      let done = false;
-      function finish(v) { if (done) return; done = true; dialogs.delete(cancel); Keys.setModal(null); overlay.remove(); if (previous && previous.focus && document.contains(previous)) previous.focus(); resolve(v); }
-      const cancel = () => finish(false);
-      dialogs.add(cancel);
-      async function submit() {
-        error.textContent = '';
-        if (grid.total() < 1 && !await confirmDialog({ title: 'The drawer is empty?', text: 'You counted ₹0. Save an empty drawer?', yesLabel: 'Save' })) return;
-        try {
-          const r = await api.stint.start(grid.pieces());
-          const d = r.outside;
-          toast(d === 0 ? `Counted ${F.inr(r.countedTotal)}: matches the books` : `Counted ${F.inr(r.countedTotal)}. ${F.inr(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the books: recorded as outside Cash Desk`);
-          finish(true);
-        } catch (e) { error.textContent = e.message; }
-      }
-      save.addEventListener('click', submit);
-      later.addEventListener('click', cancel);
-      document.body.append(overlay);
-      overlay.querySelector('input').focus();
-      Keys.setModal({ onKey(name) {
-        const t = document.activeElement;
-        if (name === 'Enter' && t && t.dataset && t.dataset.denom) {
-          const all = [...overlay.querySelectorAll('input[data-denom]')]; const i = all.indexOf(t);
-          if (i < all.length - 1) { all[i + 1].focus(); all[i + 1].select(); } else submit();
-          return true;
-        }
-        if (name === 'Escape') { cancel(); return true; }
-        return false;
-      } });
-    });
-  }
-  // "Later" waits 10 minutes.
-  let startOpen = false; let startSnooze = 0;
-  async function checkStart(fromMenu = false) {
-    if (!session || locked || startOpen || morningOpen || dialogs.size) return false;
-    if (!fromMenu && Date.now() < startSnooze) return false;
-    startOpen = true;                                     // taken before asking, so two checks never open two dialogs
-    let st;
-    try { st = await api.stint.status(); } catch (e) { startOpen = false; return false; }
-    if (!st.due) { startOpen = false; return false; }
-    let saved = false;
-    try { saved = await startDialog(st); } finally { startOpen = false; }
-    if (!saved) startSnooze = Date.now() + 10 * 60000;
-    if (saved && document.querySelector('.menu')) gateway();
-    if (saved) setTimeout(checkMorning, 400);            // then the optional Tally check
-    return true;
-  }
-
-  async function checkMorning() {
-    if (!session || locked || morningOpen || startOpen || dialogs.size) return;
-    if (await checkStart()) return;                        // the cash count first; the Tally check is the optional second step
-    let st;
-    try { st = await api.morning.status(); } catch (e) { return; }
-    if (!st.due) return;
-    morningOpen = true;
-    try { await morningDialog(st); } finally { morningOpen = false; }
-  }
-  setInterval(checkMorning, 30000);
-
-  // Tally check from anywhere with Ctrl+T (not in the middle of a voucher).
-  Keys.setGlobals({
-    'Ctrl+T': () => {
-      if (!session || locked) return false;
-      if (Keys.isDirty()) { toast('Finish or leave this entry first (Esc), then press Ctrl+T'); return true; }
-      open('tally');
-      return true;
-    },
-  });
-
   window.CashDeskApp = {
     api, h, Keys, F, show, toast, gateway, confirmDialog, promptDialog, themeButton, restoreFromFile,
-    session: () => session,
+    session: () => session, entryDay: () => entryDay,
   };
 
   // ---- Lock screen ------------------------------------------------------------------------------------------

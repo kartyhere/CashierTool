@@ -66,53 +66,45 @@ test('cash in rules', async () => {
   assert.throws(() => a.ledger.saveCashIn({ source: 'department', departmentId: d, pieces: { N100: 1 } }), /not available/);
 });
 
-test('bank withdrawal lowers the bank and needs a confirm to go below zero', async () => {
+test('bank withdrawal lowers the bank, below zero too, with no extra confirm', async () => {
   const a = await signedIn();
   const bank = a.ledger.lists().banks[0];
-  assert.throws(() => a.ledger.saveCashIn({ source: 'bank_withdrawal', bankAccountId: bank.id, pieces: { N500: 2 } }), (e) => e.code === 'CONFIRM_BANK');
-  a.ledger.saveCashIn({ source: 'bank_withdrawal', bankAccountId: bank.id, pieces: { N500: 2 }, confirmNegativeBank: true });
+  a.ledger.saveCashIn({ source: 'bank_withdrawal', bankAccountId: bank.id, pieces: { N500: 2 } });
   assert.equal(a.ledger.dashboard().banks[0].balance, -1000);
   assert.equal(a.ledger.dashboard().drawer.total, 1000);
 });
 
-test('cancel: blocked when the drawer would go negative', async () => {
-  const a = await signedIn();
-  a.ledger.saveOpening({ pieces: { N500: 4 } });
-  const c = a.ledger.saveCashIn({ source: 'customer', pieces: { N500: 2 } });
-  // pay out notes later (simulating a voucher) so the cash-in cannot be removed
-  a.store.transaction(() => {
-    const id = a.repo.insertEntry({ day: a.ledger.today(), userId: 1, type: 'voucher', cashDelta: -2500 });
-    a.repo.insertPieces(id, { N500: -5 });
-  });
-  rejects(() => a.ledger.cancelEntry({ id: c.id, reason: 'wrong entry' }), 'DRAWER_NEGATIVE');
-  assert.equal(a.ledger.dashboard().drawer.total, 500);
-});
-test('cancel a cash in that is untouched: a separate entry takes it back out, nothing is deleted', async () => {
+test('delete a cash in: it leaves the drawer and the day list; the row stays in the file; an old cancellation pair goes together', async () => {
   const a = await signedIn();
   const c = a.ledger.saveCashIn({ source: 'customer', pieces: { N500: 2 } });
-  a.ledger.cancelEntry({ id: c.id, reason: 'wrong entry' });
+  a.ledger.deleteEntry({ id: c.id });
   assert.equal(a.ledger.dashboard().drawer.total, 0);
-  const list = a.ledger.entries().entries;
-  assert.equal(list.length, 2, 'the original and its cancellation');
-  assert.equal(list[0].cancelled, true); assert.equal(list[0].deleted, false);
-  assert.equal(list[1].reversesId, c.id);
-  assert.equal(a.store.all("SELECT * FROM audit_log WHERE action='entry_cancel'").length, 1);
-  assert.throws(() => a.ledger.cancelEntry({ id: c.id, reason: 'wrong entry' }), /already cancelled/);
-  assert.throws(() => a.ledger.cancelEntry({ id: list[1].id, reason: 'wrong entry' }), /itself a cancellation/);
-  assert.throws(() => a.ledger.deleteEntry({ id: c.id }), (e) => e.code === 'NO_DELETE');
+  assert.equal(a.ledger.entries().entries.length, 0);
   assert.throws(() => a.store.transaction(() => a.store.run('DELETE FROM entries WHERE id = ?', [c.id])), /never deleted/);
+  // a cancellation made before 0.22: deleting either half deletes both
+  const o = a.ledger.saveCashIn({ source: 'customer', pieces: { N100: 3 } });
+  a.store.transaction(() => {
+    const r = a.repo.insertEntry({ day: a.ledger.today(), userId: 1, type: 'cash_in', cashDelta: -300, reversesId: o.id });
+    a.repo.insertPieces(r, { N100: -3 });
+    a.store.run('UPDATE entries SET cancelled_at = ? WHERE id = ?', [new Date().toISOString(), o.id]);
+  });
+  const rev = a.ledger.entries().entries.find((e) => e.reversesId === o.id);
+  assert.ok(rev, 'the old cancellation is listed');
+  assert.deepEqual(a.ledger.deleteEntry({ id: o.id }).deleted.sort(), [o.id, rev.id].sort());
+  assert.equal(a.ledger.entries().entries.length, 0);
 });
 
-test('closed day and a clock set back both block new entries', async () => {
+test('nothing blocks new entries: an old closed day and a clock set back only show a warning', async () => {
   const a = await signedIn();
   a.ledger.saveOpening({ pieces: { N500: 1 } });
   a.store.transaction(() => a.store.run("INSERT INTO day_closes (day, status, counted_json, expected_json) VALUES (?, 'closed', '{}', '{}')", [a.ledger.today()]));
-  rejects(() => a.ledger.saveCashIn({ source: 'customer', pieces: { N100: 1 } }), 'DAY_CLOSED');
+  a.ledger.saveCashIn({ source: 'customer', pieces: { N100: 1 } });
+  assert.equal(a.ledger.dashboard().drawer.total, 600);
   const b = await signedIn();
   b.ledger.saveOpening({ pieces: { N500: 1 } });
   b.advance(-3 * 86400000);
   assert.equal(b.ledger.dashboard().clockBehind, true);
-  rejects(() => b.ledger.saveCashIn({ source: 'customer', pieces: { N100: 1 } }), 'CLOCK_BEHIND');
+  b.ledger.saveCashIn({ source: 'customer', pieces: { N100: 1 } });
 });
 
 test('lists: unique names ignoring case, rename, switch off, bank opening balance', async () => {

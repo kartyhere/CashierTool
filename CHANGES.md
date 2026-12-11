@@ -1,5 +1,16 @@
 # Cash Desk changes
 
+## 0.22.0 — Data entry first, and a new look
+- **Nothing to reconcile or close.** Day close, the Tally check and its morning pop-up, the start count, month close and the audit screens are gone. Entries are never blocked by a closed day, a closed month or the PC's clock (a clock behind the last entry is only a warning).
+- **Delete is a real delete for you.** In Entries, Delete removes an entry from every screen, total and report. The row stays in the database, marked deleted, so old data stays readable. A cancellation pair from before 0.22 is deleted together.
+- **The drawer may go short.** A voucher is saved as entered even if the drawer shows fewer notes; payout suggestions then say "more notes than the drawer shows". No limit or "enter it again" questions.
+- **Entry date (F2 on the home screen):** enter a slip on an earlier date; a date that has not come yet is refused.
+- **Denomination report:** opening, in, out and closing for each note and coin (no counted or difference columns).
+- **The audit log is no longer written** and voucher edits no longer keep versions. A backup is still made when you quit.
+- **New look:** each note and coin keeps its real colour everywhere (swatches, the drawer bar, count grids). Soft cards, rounded fields, sentence-case labels, a sidebar menu on the home screen with figure tiles, money in green and money out in coral, key caps in the hint bars. Fonts: Plus Jakarta Sans for titles and figures, Inter for text, Geist Mono for keys.
+- Database version 9 removes the triggers that refused changes in closed months and turns the morning check off. No table is dropped and no record is deleted: day closes, tally checks, start counts, versions and the audit log stay in the file.
+- GitHub Actions keeps a build for 5 days.
+
 ## 0.21.2 — Audit log you can read
 - **The list:** a new "What changed" column says in words what each line did ("Remark: — → split corrected; Version: — → 2", "Name: Ravi Kumar; Department: Sales"). Long text wraps inside its column instead of pushing the table off the screen. Dates and short columns stay on one line.
 - **The filter bar:** From, To, User, Action and the Show / Excel / PDF buttons now sit on one line at the same height, and wrap neatly on a narrow window.

@@ -26,7 +26,7 @@
       input.addEventListener('input', () => { input.value = F.digitsOnly(input.value).slice(0, 6); refresh(); });
       inputs[d.id] = input;
       amounts[d.id] = h('td', { class: 'n amt' }, F.inr(0));
-      return h('tr', {}, h('td', {}, d.label), h('td', { class: 'n' }, input), amounts[d.id]);
+      return h('tr', { data: { denom: d.id } }, h('td', {}, d.label), h('td', { class: 'n' }, input), amounts[d.id]);
     });
     const node = h('table', { class: 'grid' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Note / coin'), h('th', { class: 'n' }, 'Count'), h('th', { class: 'n' }, 'Amount'))),
@@ -39,12 +39,19 @@
     return DENOMS.filter((d) => pieces[d.id]).map((d) => `${pieces[d.id]} × ${d.label}`).join(', ');
   }
 
-  // The frame every screen sits in: a top bar with the title, the content, and a bar of key hints.
+  // A key hint such as "Ctrl+L lock" or "← → change day": the keys in a key cap, then what they do.
+  function hint(text) {
+    const m = /^((?:[←→↑↓](?:\s|$))+|\S+)\s*(.*)$/.exec(String(text));
+    return m && m[2] ? h('span', {}, h('kbd', {}, m[1].trim()), m[2]) : h('span', {}, String(text));
+  }
+  // The frame every screen sits in: a header with the title, the content, and a bar of key hints.
   function page({ title, body, hints = [] }) {
+    const [main, ...rest] = String(title).split(' · ');
     return h('div', { class: 'screen' },
-      h('div', { class: 'topbar' }, h('span', { class: 'who' }, title), h('span', { class: 'who' }, 'Esc back')),
+      h('div', { class: 'topbar' }, h('div', { class: 'crumb' }, h('span', { class: 'who' }, main), rest.length ? [h('span', { class: 'sep', 'aria-hidden': 'true' }, ' · '), h('span', { class: 'sub' }, rest.join(' · '))] : null),
+        h('span', { class: 'esc' }, h('kbd', {}, 'Esc'), 'back')),
       h('div', { class: 'page' }, body),
-      h('div', { class: 'statusbar' }, hints.map((x) => h('span', {}, x))));
+      h('div', { class: 'statusbar' }, hints.map(hint)));
   }
 
   const balanceText = (n) => (n > 0 ? `you owe ${F.inr(n)}` : n < 0 ? `owes you ${F.inr(-n)}` : 'settled');
@@ -65,5 +72,5 @@
     } catch (e) { A.toast(e.message); return null; }
   }
 
-  window.CashDeskShared = { countGrid, piecesText, page, balanceText, addPerson };
+  window.CashDeskShared = { countGrid, piecesText, page, hint, balanceText, addPerson };
 })();

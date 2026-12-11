@@ -14,9 +14,9 @@ const { UserError } = require('./errors');
 const THEMES = ['dark', 'light'];
 // What an auditor may call once signed in: reading, exporting and their own sign-in. Everything else is refused before it runs.
 const AUDITOR_OK = new Set(['app.info', 'appearance.get', 'appearance.set', 'auth.status', 'auth.setup', 'auth.signIn', 'auth.signOut', 'auth.lock', 'auth.unlock',
-  'auth.changePassword', 'auth.touch', 'dashboard.get', 'entries.list', 'entry.detail', 'entry.versions', 'people.search', 'people.history', 'tally.list', 'day.info',
-  'morning.status', 'report.list', 'report.run', 'report.export', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
-  'users.list', 'denominations.list', 'lists.get', 'cancelled.list', 'months.list', 'audit.log', 'audit.check', 'audit.export', 'serial.get', 'serial.gaps', 'stint.status', 'audit.line', 'serial.list', 'register.list', 'register.export']);
+  'auth.changePassword', 'auth.touch', 'dashboard.get', 'entries.list', 'entry.detail', 'people.search', 'people.history',
+  'report.list', 'report.run', 'report.export', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
+  'users.list', 'denominations.list', 'lists.get', 'serial.get', 'serial.gaps', 'serial.list', 'register.list', 'register.export']);
 
 function describe(error, log) {
   if (error instanceof UserError) {
@@ -68,32 +68,9 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('opening.save', 'unlocked', (p) => ledger.saveOpening(p));
   handle('cashin.save', 'unlocked', (p) => ledger.saveCashIn(p));
   handle('entries.list', 'unlocked', (p) => ledger.entries(p));
-  handle('entry.cancel', 'unlocked', (p) => ledger.cancelEntry(p));
+  handle('entry.delete', 'unlocked', (p) => ledger.deleteEntry(p));
   handle('entry.detail', 'unlocked', (p) => ledger.entryDetail(p));
-  handle('entry.versions', 'unlocked', (p) => ledger.entryVersions(p));
-  handle('cancelled.list', 'unlocked', (p) => ledger.cancelledList(p));
-  handle('months.list', 'unlocked', () => ledger.monthsList());
-  handle('month.close', 'unlocked', (p) => {
-    const r = ledger.closeMonth(p);
-    return backups ? { ...r, backup: backups.auto('month close') } : r;
-  });
-  handle('audit.log', 'unlocked', (p) => ledger.auditLog(p));
-  handle('audit.check', 'unlocked', () => ledger.auditCheck());
-  handle('audit.line', 'unlocked', (p) => ledger.auditLine(p));
-  handle('audit.export', 'unlocked', async (p) => {
-    const format = p.format;
-    if (format !== 'pdf' && format !== 'xlsx') throw new UserError('Choose PDF or Excel.');
-    const report = ledger.auditReport({ from: p.from || null, to: p.to || null, userId: p.userId || null, action: p.action || null });
-    const target = await chooseSavePath({ defaultName: `${report.fileName}.${format}`, format, folder: repo.getSetting('export_folder', null) });
-    if (!target) return { cancelled: true };
-    const bytes = format === 'pdf' ? require('./export/pdf').toPdf(report) : await require('./export/xlsx').toXlsx(report);
-    require('node:fs').writeFileSync(target, bytes);
-    return { path: target };
-  });
   handle('people.correctBalance', 'unlocked', (p) => ledger.correctBalance(p));
-  handle('stint.status', 'unlocked', () => ledger.stintStatus());
-  handle('stint.start', 'unlocked', (p) => ledger.stintStart(p));
-  handle('stint.end', 'unlocked', (p) => ledger.stintEnd(p));
   handle('serial.list', 'unlocked', () => ledger.serialList());
   handle('register.list', 'unlocked', (p) => ledger.seriesRegister(p));
   handle('register.export', 'unlocked', async (p) => {
@@ -119,18 +96,6 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('deposit.suggest', 'unlocked', () => ledger.suggestDeposit());
   handle('deposit.save', 'unlocked', (p) => ledger.saveDeposit(p));
   handle('exchange.save', 'unlocked', (p) => ledger.saveExchange(p));
-  handle('tally.check', 'unlocked', (p) => ledger.tallyCheck(p));
-  handle('tally.list', 'unlocked', (p) => ledger.tallyList(p));
-  handle('day.info', 'unlocked', (p) => ledger.dayInfo(p));
-  handle('day.close', 'unlocked', (p) => {
-    const r = ledger.closeDay(p);
-    // The backup is made after the close is saved. If it fails the day stays closed and the page is told.
-    return backups ? { ...r, backup: backups.auto('day close') } : r;
-  });
-  handle('day.reopen', 'unlocked', (p) => ledger.reopenDay(p));
-  handle('morning.status', 'unlocked', () => ledger.morningStatus());
-  handle('morning.done', 'unlocked', (p) => ledger.morningDone(p));
-  handle('morning.snooze', 'unlocked', () => ledger.morningSnooze());
   handle('report.list', 'unlocked', () => ledger.reportList());
   handle('report.run', 'unlocked', (p) => ledger.runReport(p));
   // Export: the report is built again here (never trusting what the page shows), then the person picks where it goes.

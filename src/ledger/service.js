@@ -42,35 +42,21 @@ class LedgerService {
     this.store = store;
     this.repo = repo;
     this.auth = auth;
-    // Audit lines written before 0.16 are chained once, so the log can be checked from the first line.
-    if (store.get("SELECT 1 AS x FROM audit_log WHERE hash IS NULL LIMIT 1")) store.transaction(() => repo.sealAudit());
   }
 
   today() { return localDay(this.store.now()); }
 
-  // ---- guards ----
-  // The day new entries go on. Blocked by a closed today, a PC clock set back, or an earlier day that was never closed
-  // (an admin can go on with a written reason, which is kept in the audit log).
+  // ---- the entry date ----
+  // Cash Desk is a data entry book: nothing is closed, checked or locked. An entry goes on today, or on an earlier date the
+  // person picks (F2 on the Gateway), never on a day that has not come yet.
   _openDay(input) {
     this._writer();
-    const day = this.today();
-    if (this._monthClosedFor(day)) throw new UserError(`${day.slice(0, 7)} is closed. Nothing can be added to a closed month.`, 'MONTH_CLOSED');
-    const last = this.repo.lastEntryDay();
-    if (last && day < last) {
-      throw new UserError(`This PC's date (${day}) is earlier than the last entry (${last}). Fix the Windows date and time, then try again.`, 'CLOCK_BEHIND');
-    }
-    if (this.repo.dayIsClosed(day)) throw new UserError('Today is closed. Reopen the day to add entries.', 'DAY_CLOSED');
-    const open = this.repo.daysWithEntries().filter((d) => d < day && !this.repo.dayIsClosed(d));
-    if (open.length) {
-      const reason = input && typeof input.skipEarlierReason === 'string' ? input.skipEarlierReason.trim() : '';
-      const s = this.auth.requireSession();
-      if (reason.length >= 3 && s.role === 'admin') {
-        this.repo.audit({ userId: s.userId, action: 'earlier_day_skipped', after: { open, reason } });
-      } else {
-        throw new UserError(`${open[0]} is not closed yet. Close that day first (Day close).`, 'EARLIER_OPEN', { day: open[0] });
-      }
-    }
-    return day;
+    const today = this.today();
+    const asked = input && input.day !== undefined && input.day !== null && input.day !== '' ? input.day : null;
+    if (asked === null) return today;
+    if (typeof asked !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(asked) || Number.isNaN(Date.parse(asked))) throw new UserError('Choose a valid date.');
+    if (asked > today) throw new UserError('That date has not come yet. Pick today or an earlier date.');
+    return asked;
   }
 
   _maxAmount() {
@@ -103,11 +89,9 @@ class LedgerService {
       depositDue: due ? depositSuggest({ stock: this._stock(), float: Number(this.repo.getSetting('deposit_float', '5000')) }).total : 0,
       day,
       backupOff: this.repo.getSetting('backup_salt', null) === null,
-      earlierOpen: this.repo.daysWithEntries().find((d) => d < day && !this.repo.dayIsClosed(d)) || null,
       hasOpening: this.repo.hasOpening(),
       clockBehind: Boolean(last && day < last),
       unsplit: this.repo.unsplitVouchers().length,
-      dayClosed: this.repo.dayIsClosed(day),
       drawer,
       figures: figures(this.repo.entryDeltas(), day),
       banks,
@@ -121,7 +105,7 @@ class LedgerService {
     if (type !== undefined && type !== null && typeof type !== 'string') throw new UserError('Choose a valid type.');
     const numbers = this.repo.numbersByEntry();
     const { numbersLabel } = require('./audit');
-    const rows = this.repo.listEntries({ day: d, type: type || null }).map((e) => ({
+    const rows = this.repo.listEntries({ day: d, type: type || null }).filter((e) => !e.deleted).map((e) => ({
       id: e.id, day: e.day, at: e.created_at, user: e.user_name, type: e.type, source: e.source,
       person: e.person_name, flag: e.flag, voucherAmount: e.voucher_amount, balanceDelta: e.balance_delta,
       lines: e.reverses_id ? this.repo.linesOf(e.reverses_id).map((l) => ({ ...l, amount: -l.amount })) : this.repo.linesOf(e.id),
@@ -129,10 +113,8 @@ class LedgerService {
       amount: Math.abs(e.cash_delta), cashDelta: e.cash_delta, bankDelta: e.bank_delta, remark: e.remark, reference: e.reference,
       deleted: Boolean(e.deleted), serial: numbersLabel(numbers.get(Number(e.id)) || []) || e.serial, cancelled: Boolean(e.cancelled_at), reversesId: e.reverses_id, pieces: this.repo.piecesOf(e.id), parts: e.parts_json ? JSON.parse(e.parts_json) : null,
     })).map((e) => (e.type === 'exchange' ? { ...e, amount: Object.entries(e.pieces).reduce((t, [d, q]) => t + (q < 0 ? -q * BY_ID[d].value : 0), 0) } : e));
-    const versions = this.repo.versionCounts();
-    for (const r of rows) r.versions = versions[r.id] || 0;
     const s = this.auth.requireSession();
-    return { day: d, entries: rows, figures: figures(this.repo.entryDeltas(), d), closed: this.repo.dayIsClosed(d), monthClosed: this._monthClosedFor(d), mayEdit: s.role !== 'auditor' && this._mayEdit(s), auditor: s.role === 'auditor' };
+    return { day: d, entries: rows, figures: figures(this.repo.entryDeltas(), d), mayEdit: s.role !== 'auditor' && this._mayEdit(s), auditor: s.role === 'auditor' };
   }
 
   // ---- opening count ----
@@ -144,7 +126,7 @@ class LedgerService {
     if (amount < 1) throw new UserError('Enter at least one note or coin.');
     if (amount > this._maxAmount() * 10) throw new UserError('That total is too large. Check the counts.');
     return this.store.transaction(() => {
-      if (this.repo.hasOpening()) throw new UserError('The opening count is already entered. To fix it, delete it from Entries and enter it again.', 'OPENING_DONE');
+      if (this.repo.hasOpening()) throw new UserError('The opening count is already entered. To change it, delete it in Entries and enter it again.', 'OPENING_DONE');
       const day = this._openDay(input);
       const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'opening', cashDelta: amount, remark: 'Opening count' });
       this.repo.insertPieces(entryId, p);
@@ -183,9 +165,6 @@ class LedgerService {
         const row = this.repo.listGet('bank_accounts', e.bankAccountId);
         if (!row || !row.active) throw new UserError('That bank account is not available.');
         e.bankDelta = -amount;
-        if (this.repo.bankBalance(e.bankAccountId) - amount < 0 && input.confirmNegativeBank !== true) {
-          throw new UserError(`${row.name} would go below ₹0 in this app's records. The bank statement may differ. Save anyway?`, 'CONFIRM_BANK');
-        }
       } else if (source === 'other' && !remark) {
         throw new UserError('Add a remark to say what this cash is.');
       }
@@ -238,9 +217,7 @@ class LedgerService {
 
 module.exports = { LedgerService, normalizePieces, localDay, text, id, SOURCES, LIST_ACTIONS };
 require('./voucher').install(LedgerService);
-require('./dayclose').install(LedgerService);
 require('./reports').install(LedgerService);
 require('./settings').install(LedgerService);
 require('./fsc').install(LedgerService);
 require('./audit').install(LedgerService);
-require('./stint').install(LedgerService);

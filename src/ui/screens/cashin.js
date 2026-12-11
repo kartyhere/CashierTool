@@ -84,13 +84,7 @@
           const added = await api.lists.save({ list: l[0], name: newName.value });
           data[{ branch: 'branchId', department: 'departmentId' }[src]] = added.id;
         }
-        try {
-          var saved = await api.cashIn.save(data);
-        } catch (e) {
-          if (e.code !== 'CONFIRM_BANK') throw e;
-          if (!await A.confirmDialog({ title: 'Bank balance below zero', text: e.message, yesLabel: 'Save anyway' })) return;
-          saved = await api.cashIn.save({ ...data, confirmNegativeBank: true });
-        }
+        const saved = await api.cashIn.save(data);
         A.toast(`Cash in saved: ${F.inr(total)}${saved && saved.serial ? ` · receipt ${saved.serial}` : ''}`);
         A.gateway();
       } catch (e) { error.textContent = e.message; } finally { busy = false; }

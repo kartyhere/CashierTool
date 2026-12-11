@@ -18,7 +18,7 @@
     const from = h('input', { type: 'date', value: r.from, 'aria-label': 'From', data: { field: '1' } });
     const to = h('input', { type: 'date', value: r.to, 'aria-label': 'To', data: { field: '1' } });
     const q = h('input', { type: 'text', autocomplete: 'off', value: st.q, placeholder: 'Number, payee, reference…', 'aria-label': 'Search', data: { field: '1' } });
-    const status = sel('Status', st.status, [['all', 'All'], ['active', 'Active only'], ['cancelled', 'Cancelled only']]);
+    const status = sel('Status', st.status, [['all', 'All'], ['active', 'Active only'], ['cancelled', 'Cancelled before 0.22']]);
     const min = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: st.min, placeholder: 'Any', 'aria-label': 'Amount from', data: { field: '1' } });
     const max = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: st.max, placeholder: 'Any', 'aria-label': 'Amount up to', data: { field: '1' } });
     for (const i of [min, max]) i.addEventListener('input', () => { i.value = F.digitsOnly(i.value).slice(0, 9); });
@@ -61,7 +61,7 @@
         Enter: () => {
           const el = document.activeElement;
           if (el && el.dataset && el.dataset.sort) return sortBy(el.dataset.sort);
-          if (el && el.dataset && el.dataset.id) { window.CashDeskScreens.audit.detail(Number(el.dataset.id), () => open(current())); return true; }
+          if (el && el.dataset && el.dataset.id) { window.CashDeskScreens.entries.detail(Number(el.dataset.id), () => open(current())); return true; }
           if (inBox()) return run();
           return false;
         },

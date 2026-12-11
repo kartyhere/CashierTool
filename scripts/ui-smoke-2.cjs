@@ -43,7 +43,7 @@ const text = (page, sel) => page.textContent(sel);
   await shot(page, 'c-opening-confirm');
   await page.keyboard.press('y');
   await page.waitForSelector('.menu');
-  await page.waitForFunction(() => document.querySelector('.dash').textContent.includes('7,007'));
+  await page.waitForFunction(() => document.querySelector('.dash').textContent.includes('7,007'), null, { timeout: 8000 }).catch(async (e) => { console.log('DASH:', await page.textContent('.dash')); throw e; });
   assert.equal(await page.locator('.banner:has-text("opening count")').count(), 0);
   await shot(page, 'd-gateway-dark');
 
@@ -66,7 +66,7 @@ const text = (page, sel) => page.textContent(sel);
   await page.waitForSelector('.menu');
   await page.waitForFunction(() => document.querySelector('.dash').textContent.includes('8,507'));
 
-  // Entries: two rows, cancel the cash in (nothing is deleted: a cancellation row is added)
+  // Entries: two rows, delete the cash in (it leaves the list and the drawer; the row stays in the file)
   await page.keyboard.press('e');
   await page.waitForSelector('tr[data-id]');
   assert.equal(await page.locator('tr[data-id]').count(), 2);
@@ -75,13 +75,11 @@ const text = (page, sel) => page.textContent(sel);
   await page.keyboard.press('Delete');
   await page.waitForSelector('.overlay h2');
   await page.keyboard.press('n');
-  assert.equal(await page.locator('tr.gone').count(), 0);
+  assert.equal(await page.locator('tr[data-id]').count(), 2);
   await page.keyboard.press('Delete'); await page.waitForSelector('.overlay h2'); await page.keyboard.press('y');
-  await page.waitForSelector('text=Why is it cancelled?'); await page.keyboard.type('entered twice'); await page.keyboard.press('Enter');
-  await page.waitForSelector('tr.gone');
-  assert.equal(await page.locator('tr[data-id]').count(), 3);
+  await page.waitForFunction(() => document.querySelectorAll('tr[data-id]').length === 1);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.querySelector('.dash').textContent.includes('7,007'));
+  await page.waitForFunction(() => document.querySelector('.dash').textContent.includes('7,007'), null, { timeout: 8000 }).catch(async (e) => { console.log('DASH:', await page.textContent('.dash')); throw e; });
 
   // Lists: add a department with the keyboard, then see it in Settings in the Light theme
   await page.keyboard.press('s');

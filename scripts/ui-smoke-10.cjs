@@ -114,7 +114,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   await page.waitForSelector('input[aria-label="Remark"]:focus');
   await shot(page, 'm6-edit-split');
   await page.keyboard.type('split afterwards'); await page.keyboard.press('Enter');
-  await toast(page, 'Saved. The earlier version is kept');
+  await toast(page, 'Expense split saved');
   await page.waitForFunction(() => !/NOT SPLIT YET/.test(document.body.textContent));
   assert.match(await page.textContent('body'), /15 vouchers/);
   await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
