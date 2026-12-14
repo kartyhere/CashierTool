@@ -47,13 +47,20 @@ Each note and coin keeps its real colour everywhere it appears (₹500 stone gre
 - Backups are the way to move or recover the data. Set a backup password in Settings, Backup. A backup is made when you quit (newest 30 kept, in the data folder's `backups` unless you choose another). A backup restores on any PC with that password. Write the password down: it cannot be recovered.
 - Money is whole rupees. The drawer and every balance are added up from the entries, never stored as totals. A deleted entry stays in the database, marked deleted, and is left out of every total; the database refuses to remove entry rows.
 
+## License key
+
+- On first start, before the data opens, Cash Desk asks for a license key made in Key Admin (keys start with `CSH-`). A key works on one PC only; a new PC needs a new key.
+- The key is checked online once, then the app opens offline. It renews in the background once a day and keeps opening for 7 days without the internet.
+- The check lives in `src/license/` (the same drop-in as Bank Receipt Check and CSD Receipt, from the AuthApp repo). `src/license/config.json` holds the key server address and its public key; empty values switch the check off.
+- The key window is the one thing that goes online, from the main process; the app's own window still has every web request blocked.
+
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (126).
+- `npm test` runs the tests (135).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
-- `scripts/ui-smoke*.cjs` drive the real app with Playwright; `scripts/demo-shots.cjs` makes the screenshots above.
+- `scripts/ui-smoke*.cjs` drive the real app with Playwright (they set `LICENSE_TEST_OFF`, unpackaged runs only); `scripts/license-smoke.cjs` checks the key window against a stand-in key server; `scripts/demo-shots.cjs` makes the screenshots above.
 
 ## Not built
 

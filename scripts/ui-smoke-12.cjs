@@ -43,7 +43,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   const exportDir = path.join(work, 'exports'); fs.mkdirSync(exportDir);
 
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-ud12-'));
-  const app = await electron.launch({ executablePath: require('electron'), args: [root, '--no-sandbox', '--disable-gpu'], env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1', CASHDESK_FSC_FILE: path.join(work, 'month.xlsx'), CASHDESK_UTR_FILE: path.join(work, 'utr.xlsx'), CASHDESK_PARTY_FILE: path.join(work, 'parties.xlsx'), CASHDESK_EXPORT_DIR: exportDir } });
+  const app = await electron.launch({ executablePath: require('electron'), args: [root, '--no-sandbox', '--disable-gpu'], env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1', LICENSE_TEST_OFF: process.env.LICENSE_TEST_OFF ?? '1', CASHDESK_FSC_FILE: path.join(work, 'month.xlsx'), CASHDESK_UTR_FILE: path.join(work, 'utr.xlsx'), CASHDESK_PARTY_FILE: path.join(work, 'parties.xlsx'), CASHDESK_EXPORT_DIR: exportDir } });
   const page = await app.firstWindow();
   page.on('pageerror', (e) => { console.error('PAGE ERROR', e); process.exitCode = 1; });
   await page.waitForSelector('.screen');

@@ -14,7 +14,7 @@ const dialogType = async (page, text) => { await page.waitForSelector('.overlay 
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-ud7-'));
   const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-bk-'));
   const app = await electron.launch({ executablePath: require('electron'), args: [root, '--no-sandbox', '--disable-gpu'],
-    env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1', CASHDESK_BACKUP_DIR: backupDir } });
+    env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1', LICENSE_TEST_OFF: process.env.LICENSE_TEST_OFF ?? '1', CASHDESK_BACKUP_DIR: backupDir } });
   const page = await app.firstWindow();
   page.on('pageerror', (e) => { console.error('PAGE ERROR', e); process.exitCode = 1; });
   await page.waitForSelector('.screen');

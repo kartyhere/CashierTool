@@ -40,7 +40,7 @@ async function seed(dir) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-demo-'));
   await seed(userData);
   const app = await electron.launch({ executablePath: require('electron'), args: [root, '--no-sandbox', '--disable-gpu'],
-    env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1' } });
+    env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1', LICENSE_TEST_OFF: process.env.LICENSE_TEST_OFF ?? '1' } });
   const page = await app.firstWindow();
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
   const settle = () => page.waitForTimeout(500);

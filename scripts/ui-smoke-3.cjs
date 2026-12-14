@@ -18,7 +18,7 @@ const toast = async (page, re) => { await page.waitForFunction((s) => !document.
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-ud3-'));
   const app = await electron.launch({
     executablePath: require('electron'), args: [root, '--no-sandbox', '--disable-gpu'],
-    env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1' },
+    env: { ...process.env, CASHDESK_USER_DATA: userData, CASHDESK_TEST_KEYSTORE: '1', LICENSE_TEST_OFF: process.env.LICENSE_TEST_OFF ?? '1' },
   });
   const page = await app.firstWindow();
   page.on('pageerror', (e) => { console.error('PAGE ERROR', e); process.exitCode = 1; });

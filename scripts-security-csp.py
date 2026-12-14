@@ -1,6 +1,7 @@
 from pathlib import Path
 import re,hashlib,base64
 for p in Path('src').rglob('*.html'):
+ if 'license' in p.parts: continue  # the license drop-in keeps its own, stricter CSP
  s=p.read_text()
  hashes=[]
  for m in re.finditer(r'<script\b([^>]*)>([\s\S]*?)</script>',s,re.I):

@@ -1,5 +1,11 @@
 # Cash Desk changes
 
+## 0.23.0 — License key
+- **Cash Desk now asks for a license key** the first time it starts on a PC, before your data opens. Make the key in Key Admin (Cash Desk keys start with CSH-). Each key works on one PC only; a new PC needs a new key.
+- The key is checked online once. After that Cash Desk opens without the internet, renews the key in the background once a day and keeps opening for 7 days offline.
+- Closing the key window without a key closes Cash Desk. Your data is not touched.
+- Nothing else changed: entries, people, the cash book and backups work as in 0.22.0.
+
 ## 0.22.0 — Data entry first, and a new look
 - **Nothing to reconcile or close.** Day close, the Tally check and its morning pop-up, the start count, month close and the audit screens are gone. Entries are never blocked by a closed day, a closed month or the PC's clock (a clock behind the last entry is only a warning).
 - **Delete is a real delete for you.** In Entries, Delete removes an entry from every screen, total and report. The row stays in the database, marked deleted, so old data stays readable. A cancellation pair from before 0.22 is deleted together.

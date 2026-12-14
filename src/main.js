@@ -12,6 +12,7 @@ const { AuthService } = require('./auth/service');
 const { LedgerService } = require('./ledger/service');
 const { BackupService } = require('./backup/service');
 const { registerIpc } = require('./ipc');
+const { ensureLicensed } = require('./license/gate.cjs');
 
 const APP_ID = 'com.karthik.cashdesk';
 const BACKGROUND = { dark: '#121316', light: '#f2f1ee' };
@@ -33,6 +34,9 @@ let mainWindow = null;
 let store = null;
 let backups = null;
 let idleTimer = null;
+// False until the main window exists. Before that the only window is the license key window, and
+// closing it after a key is accepted must not quit the app on its way to the main window.
+let started = false;
 
 function fatal(title, error) {
   dialog.showErrorBox(title, error && error.message ? error.message : String(error));
@@ -89,6 +93,14 @@ async function boot() {
   const guard = createGuard({ appRoot: __dirname, page: 'ui/index.html' });
   app.on('web-contents-created', (_event, contents) => guard.protectContents(contents, { isPackaged: app.isPackaged }));
   guard.protectSession(session.defaultSession);
+
+  // License key: asked for once per computer, before the data file is opened (src/license/).
+  // The check goes out from the main process (Node's fetch), not through the page session, so the
+  // request block above still stops every web request from a window; nothing else goes online.
+  const allowed = await ensureLicensed({
+    appId: 'cash-desk', appName: 'Cash Desk', icon: path.join(__dirname, 'assets', 'app-icon.ico'), contact: 'Ask Karthik for one.',
+  });
+  if (!allowed) { app.quit(); return; }
 
   try {
     store = await openStore(app.getPath('userData'));
@@ -147,6 +159,7 @@ async function boot() {
   powerMonitor.on('suspend', lockNow);
 
   createWindow(repo);
+  started = true;
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -157,7 +170,8 @@ if (!app.requestSingleInstanceLock()) {
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
   });
   app.whenReady().then(boot).catch((error) => fatal('Cash Desk cannot start', error));
-  app.on('window-all-closed', () => app.quit());
+  // Before the main window opens, the license window closing is handled by boot() itself.
+  app.on('window-all-closed', () => { if (started) app.quit(); });
   app.on('before-quit', () => {
     if (idleTimer) clearInterval(idleTimer);
     if (backups && store) backups.auto('quit'); // a failed backup never stops the app from closing
