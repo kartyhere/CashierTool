@@ -153,6 +153,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .panel { padding: 18px 20px; }
 .panel h3 { font-size: 15px; margin-bottom: 12px; }
 .lede { color: var(--muted); font-size: 13.5px; }
+.lede.tallied { color: var(--in); font-weight: 600; } .lede.untallied { color: var(--out); font-weight: 600; }
 .reportview { display: grid; gap: 14px; }
 .reportview h2 { font-size: 20px; }
 

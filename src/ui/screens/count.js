@@ -1,0 +1,59 @@
+'use strict';
+// Update cash balance (U): count the notes and coins in the drawer now, at any time, and that count becomes the cash
+// balance. Whatever balance Cash Desk had before is replaced; nothing asks where the difference went. It is saved as one
+// "Cash balance update" entry today, so no earlier entry changes. With no opening count yet, it is the opening count.
+(function () {
+  const A = window.CashDeskApp;
+  const { h, api, F, Keys } = A;
+  const { countGrid, piecesText, page } = window.CashDeskShared;
+
+  async function open() {
+    let dash;
+    try { dash = await api.dashboard.get(); } catch (e) { A.toast(e.message); return; }
+    const first = !dash.hasOpening;
+    const shown = dash.drawer.total;
+    const diffLine = h('p', { class: 'lede' });
+    const showDiff = (total) => { diffLine.textContent = `New cash balance: ${F.inr(total)}`; };
+    const grid = countGrid({ onChange: showDiff });
+    showDiff(0);
+    const error = h('div', { class: 'error', role: 'alert' });
+    let busy = false;
+
+    async function submit() {
+      if (busy) return;
+      const pieces = grid.pieces();
+      const total = grid.total();
+      error.textContent = '';
+      if (first && total < 1) { error.textContent = 'Enter at least one note or coin.'; return; }
+      const lines = [['New cash balance', F.inr(total)], ...(first ? [] : [['Balance before', F.inr(shown)]]), ['Notes and coins', piecesText(pieces) || 'nothing']];
+      busy = true;
+      try {
+        const yes = await A.confirmDialog({ title: first ? 'Save as the opening count?' : 'Update the cash balance?', lines, yesLabel: 'Save' });
+        if (!yes) return;
+        const r = await api.drawer.count(pieces);
+        A.toast(r.opening ? 'Opening count saved' : `Cash balance is now ${F.inr(r.amount)}`);
+        A.gateway();
+      } catch (e) {
+        if (e.code === 'COUNT_SAME') { A.toast(e.message); A.gateway(); return; }
+        error.textContent = e.message;
+      } finally { busy = false; }
+    }
+
+    const node = page({
+      title: 'Update cash balance',
+      hints: ['Enter next count', 'Enter on the last: save', 'Backspace on an empty count: back'],
+      body: h('div', { class: 'block panel', style: 'max-width:560px' },
+        h('h3', {}, 'Count the cash in hand now'),
+        h('p', { class: 'hint' }, first
+          ? 'Count every note and coin in the drawer. Leave a row empty if you have none. This becomes the opening count.'
+          : `Type how many of each note and coin you have now. This count becomes the cash balance and replaces the ${F.inr(shown)} Cash Desk has. Earlier entries stay as they are.`),
+        grid.node, diffLine, error,
+        h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: submit } }, 'Update balance'))),
+    });
+    A.show(node);
+    Keys.setScreen({ root: node, onSubmit: submit, onEsc: () => A.gateway() });
+    Keys.focusFirst(node);
+  }
+
+  window.CashDeskScreens.count = { open };
+})();

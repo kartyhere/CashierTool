@@ -45,6 +45,7 @@ function particulars(e) {
   else if (e.type === 'bank_deposit') bits.push(e.bank_name);
   else if (e.type === 'settle') bits.push(e.person_name, e.flag === 'balance_correction' ? 'balance corrected (no cash)' : e.cash_delta > 0 ? 'collected' : 'paid');
   else if (e.type === 'exchange') bits.push('Notes changed');
+  else if (e.type === 'count_adjust' && e.flag === 'drawer_count') bits.push(e.remark || 'Cash balance updated');
   else if (e.type === 'count_adjust') bits.push(e.flag === 'outside_start' ? 'Start count: changes made outside Cash Desk (before 0.22)' : e.flag === 'handback' ? 'Difference at hand back (before 0.22)' : 'Difference at day close (before 0.22)');
   if (e.reference) bits.push(`Ref ${e.reference}`);
   if (e.remark && e.type !== 'count_adjust') bits.push(e.remark);
@@ -76,7 +77,7 @@ const BUILDERS = {
         balance += d;
         const isReceipt = d > 0; if (isReceipt) rec += d; else pay -= d;
         const nums = numbers.get(Number(e.id)) || [];
-        rows.push({ time: timeOf(e.created_at), no: numbersLabel(nums) || e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
+        rows.push({ time: timeOf(e.created_at), no: numbersLabel(nums) || e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : e.flag === 'drawer_count' ? 'Cash balance update' : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
           receipt: d > 0 ? d : null, payment: d < 0 ? -d : null, balance });
       }
       rows.push({ time: '', no: '', type: 'Closing balance', particulars: 'Carried forward to the next day', by: '', receipt: null, payment: null, balance });

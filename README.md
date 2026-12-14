@@ -14,6 +14,8 @@ All screenshots below use dummy data (invented names and amounts).
 
 - **Voucher (F5 / V):** find the person, enter the amount, pick one of three rounded payouts (to ₹10; the difference stays as that person's balance), see the notes to give, split into expense lines, confirm. The drawer may go short: a real payment can always be entered.
 - **Cash in (F6 / I), Bank deposit (F4 / D), Exchange (X):** every note and coin counted; the drawer and the bank balances move with them.
+- **Update cash balance (U):** count the notes and coins in hand at any time; that count becomes the cash balance, replacing what Cash Desk had. Saved as one Cash balance update entry today.
+- **Tally check (T):** type Tally's cash balance and count the cash in hand; Cash Desk says whether they match and by how much they differ. Nothing is saved.
 - **Entries (E):** the day's entries. Enter shows one in full, E edits a voucher's expense split, Delete removes an entry (it is kept in the database, marked deleted, and leaves every total).
 - **Entry date (F2 on the home screen):** enter a slip found later on its own earlier date. New entries go on that date until you go back to today. A date that has not come yet is refused.
 - **People (P):** everyone with their balance; add, rename, settle, or correct a balance.
@@ -33,7 +35,7 @@ Each note and coin keeps its real colour everywhere it appears (₹500 stone gre
 |---|---|
 | Enter / Backspace on an empty box | next field / previous field |
 | Esc | back (or cancel a box) |
-| Letters on the home screen | jump to that item (V, I, D, X, E, B, N, P, R, F, S) |
+| Letters on the home screen | jump to that item (V, I, D, X, E, B, N, P, U, T, R, F, S) |
 | F2 on the home screen | entry date for new entries |
 | In Entries: Enter, E, Delete | full details, edit a voucher's split, delete |
 | F5, F6, F4 | voucher, cash in, bank deposit |
@@ -57,7 +59,7 @@ Each note and coin keeps its real colour everywhere it appears (₹500 stone gre
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (136).
+- `npm test` runs the tests (137).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
 - A push to main with a new version in `package.json` also publishes a GitHub release (tag `vX.Y.Z`) with the .exe and that version's CHANGES.md notes. A version that already has a release is left as it is.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.

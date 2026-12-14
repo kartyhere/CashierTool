@@ -135,6 +135,41 @@ class LedgerService {
     });
   }
 
+  // ---- update cash balance: the count in hand becomes the cash balance, at any time ----
+  // The cashier counts every note and coin and that count replaces whatever balance Cash Desk had; nothing asks where the
+  // difference went. It is saved as its own entry today (a count adjustment, flag 'drawer_count'), so the drawer shows the
+  // count from here on and no earlier entry changes. With no opening count yet, the count is saved as the opening count.
+  saveDrawerCount(input) {
+    const s = this.auth.requireSession();
+    const p = normalizePieces((input || {}).pieces);
+    const counted = totalValue(p);
+    if (counted > this._maxAmount() * 10) throw new UserError('That total is too large. Check the counts.');
+    if (!this.repo.hasOpening()) {
+      if (counted < 1) throw new UserError('Enter at least one note or coin.');
+      return { ...this.saveOpening({ pieces: p }), opening: true };
+    }
+    this._writer();
+    return this.store.transaction(() => {
+      const book = this.repo.drawerCounts();
+      const diff = {};
+      let bookTotal = 0;
+      for (const d of DENOMS) {
+        const b = book[d.id] || 0;
+        bookTotal += b * d.value;
+        const q = (p[d.id] || 0) - b;
+        if (q !== 0) diff[d.id] = q;
+      }
+      if (!Object.keys(diff).length) throw new UserError('The cash balance is already this count. Nothing to change.', 'COUNT_SAME');
+      const delta = counted - bookTotal;
+      const day = this.today();
+      const remark = `Cash balance updated to ₹${counted.toLocaleString('en-IN')} (was ₹${bookTotal.toLocaleString('en-IN')})`;
+      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'count_adjust', flag: 'drawer_count', cashDelta: delta, remark });
+      this.repo.insertPieces(entryId, diff);
+      this.repo.audit({ userId: s.userId, action: 'drawer_count', table: 'entries', rowId: entryId, after: { day, counted: p, book, delta } });
+      return { id: entryId, amount: counted, difference: delta, opening: false };
+    });
+  }
+
   // ---- cash in ----
   saveCashIn(input) {
     const s = this.auth.requireSession();

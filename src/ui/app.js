@@ -225,10 +225,10 @@
   const MENU = [
     ['V', 'Voucher', 'F5', 'voucher'], ['I', 'Cash in', 'F6', 'cashin'], ['D', 'Bank deposit', 'F4', 'deposit'], ['X', 'Exchange', '', 'exchange'],
     ['E', 'Entries', '', 'entries'], ['B', 'Cash book', '', 'cashbook'], ['N', 'Number register', '', 'register'], ['P', 'People', '', 'people'],
-    ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
+    ['U', 'Update cash balance', '', 'count'], ['T', 'Tally check', '', 'tally'], ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
   ];
   // What an auditor sees in the menu: everything that only reads.
-  const AUDITOR_MENU = new Set(['entries', 'cashbook', 'register', 'people', 'reports', 'fsc', 'settings']);
+  const AUDITOR_MENU = new Set(['entries', 'tally', 'cashbook', 'register', 'people', 'reports', 'fsc', 'settings']);
 
   function enterGateway(user) {
     session = user; locked = false; entryDay = null;
@@ -279,7 +279,7 @@
       const f = dash.figures;
       const stat = (label, value, cls = '') => h('div', { class: `stat ${cls}` }, h('span', {}, label), h('b', {}, F.inr(value)));
       side.append(h('div', { class: 'stats' },
-        stat('Opening', f.opening), ...(f.outside ? [stat('Count adjustments (before 0.22)', f.outside)] : []),
+        stat('Opening', f.opening), ...(f.outside ? [stat('Count adjustments (before 0.22)', f.outside)] : []), ...(f.counted ? [stat('Balance updates', f.counted)] : []),
         stat('Receipts', f.receipts, 'in'), stat('Payments', f.payments, 'out'), stat('Deposits', f.deposits), stat('Closing', f.closing, 'lead')));
       const positive = dash.drawer.rows.filter((r) => r.amount > 0);
       const drawer = h('div', { class: 'block drawer' },

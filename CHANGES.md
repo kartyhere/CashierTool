@@ -1,5 +1,10 @@
 # Cash Desk changes
 
+## 0.24.0 — Update cash balance and Tally check
+- **Update cash balance (U on the home screen).** Count the notes and coins you have now, at any time, and that count becomes the cash balance. Whatever balance Cash Desk had before (for example ₹11,00,000 carried from earlier days) is replaced by your count (for example ₹2,00,000), and work goes on from there. Nothing asks where the difference went.
+- It is saved as one **Cash balance update** entry today, so the drawer, the home screen and the reports show the new balance. Earlier entries stay as they are. Delete in Entries takes an update back out. With no opening count yet, the first update is the opening count.
+- **Tally check (T on the home screen).** Type the cash balance Tally shows, then count the notes and coins in hand. Cash Desk says "Tallied" or by how much the cash is more or less than Tally. It is only a check: nothing is saved. An auditor can use it too.
+
 ## 0.23.0 — License key
 - **Cash Desk now asks for a license key** the first time it starts on a PC, before your data opens. Make the key in Key Admin (Cash Desk keys start with CSH-). Each key works on one PC only; a new PC needs a new key.
 - The key is checked online once. After that Cash Desk opens without the internet, renews the key in the background once a day and keeps opening for 7 days offline.

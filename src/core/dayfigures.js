@@ -4,13 +4,14 @@
 //   opening   everything before the day, plus the opening count if it was entered on the day itself
 //   receipts  cash in, deposits  money to the bank, payments  vouchers (and settle-pay), as positive numbers
 //   outside   the start count's difference: cash the regular cashier paid or received outside Cash Desk (flag 'outside_start')
-//   exchanges net 0 and left out. closing = opening + outside + receipts - payments - deposits (+ count adjustments on the day)
+//   counted   drawer counts on the day: the counted cash minus what Cash Desk showed (flag 'drawer_count')
+//   exchanges net 0 and left out. closing = opening + outside + counted + receipts - payments - deposits (+ older count adjustments on the day)
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CashDeskDayFigures = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   function figures(rows, day) {
-    let opening = 0, receipts = 0, payments = 0, deposits = 0, adjust = 0, outside = 0;
+    let opening = 0, receipts = 0, payments = 0, deposits = 0, adjust = 0, outside = 0, counted = 0;
     for (const r of rows) {
       const d = Number(r.cash_delta);
       if (r.day < day || (r.day === day && r.type === 'opening')) opening += d;
@@ -19,10 +20,11 @@
         else if (r.type === 'voucher' || (r.type === 'settle' && d < 0)) payments -= d;
         else if (r.type === 'bank_deposit') deposits -= d;
         else if (r.type === 'count_adjust' && r.flag === 'outside_start') outside += d;
+        else if (r.type === 'count_adjust' && r.flag === 'drawer_count') counted += d;
         else if (r.type === 'count_adjust') adjust += d;
       }
     }
-    return { opening, outside, receipts, payments, deposits, closing: opening + outside + receipts - payments - deposits + adjust };
+    return { opening, outside, counted, receipts, payments, deposits, closing: opening + outside + counted + receipts - payments - deposits + adjust };
   }
   return { figures };
 });

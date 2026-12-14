@@ -32,6 +32,44 @@ test('opening count: totals match the drawer; only once', async () => {
   rejects(() => a.ledger.saveOpening({ pieces: { N500: 1 } }), 'OPENING_DONE');
 });
 
+test('update cash balance: the count in hand becomes the cash balance at any time, as one entry today', async () => {
+  const a = await signedIn();
+  // with no opening count yet, the first drawer count is the opening count
+  const first = a.ledger.saveDrawerCount({ pieces: { N500: 10, N100: 5 } });
+  assert.equal(first.opening, true);
+  assert.equal(a.ledger.dashboard().hasOpening, true);
+  assert.equal(a.ledger.dashboard().drawer.total, 5500);
+  // a later count: two ₹500 fewer, three ₹10 coins more
+  const r = a.ledger.saveDrawerCount({ pieces: { N500: 8, N100: 5, C10: 3 } });
+  assert.equal(r.opening, false);
+  assert.equal(r.amount, 4530);
+  assert.equal(r.difference, -970);
+  const d = a.ledger.dashboard();
+  assert.equal(d.drawer.total, 4530);
+  assert.equal(d.drawer.rows.find((x) => x.id === 'N500').qty, 8);
+  assert.equal(d.drawer.rows.find((x) => x.id === 'C10').qty, 3);
+  assert.equal(d.figures.counted, -970);
+  assert.equal(d.figures.closing, 4530);
+  const list = a.ledger.entries().entries;
+  const e = list.find((x) => x.type === 'count_adjust');
+  assert.equal(e.flag, 'drawer_count');
+  assert.deepEqual(e.pieces, { N500: -2, C10: 3 });
+  assert.match(e.remark, /Cash balance updated to ₹4,530 \(was ₹5,500\)/);
+  // the same count again changes nothing
+  rejects(() => a.ledger.saveDrawerCount({ pieces: { N500: 8, N100: 5, C10: 3 } }), 'COUNT_SAME');
+  // an empty drawer can be counted too
+  a.ledger.saveDrawerCount({ pieces: {} });
+  assert.equal(a.ledger.dashboard().drawer.total, 0);
+  // the cash book shows each count as a Drawer count row
+  const day = a.ledger.today();
+  const rows = a.ledger.runReport({ report: 'cashledger', from: day, to: day }).sections[0].rows;
+  assert.equal(rows.filter((x) => x.type === 'Cash balance update').length, 2);
+  assert.equal(rows[rows.length - 1].balance, 0);
+  // deleting a count takes its difference back out: only the later (empty) count's difference stays
+  a.ledger.deleteEntry({ id: e.id });
+  assert.equal(a.ledger.dashboard().drawer.total, 970);
+});
+
 test('pieces are validated', async () => {
   const a = await signedIn();
   for (const bad of [{ N500: 1.5 }, { N500: -1 }, { X9: 1 }, { N500: '2' }, null, [], {}]) {
@@ -128,7 +166,7 @@ test('day figures are pure and add up', () => {
     { day: '2026-11-17', type: 'bank_deposit', cash_delta: -300 },
     { day: '2026-11-18', type: 'cash_in', cash_delta: 9999 },
   ];
-  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: 0, receipts: 500, payments: 120, deposits: 300, closing: 880 });
+  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: 0, counted: 0, receipts: 500, payments: 120, deposits: 300, closing: 880 });
   rows.push({ day: '2026-11-17', type: 'count_adjust', cash_delta: -150, flag: 'outside_start' });
-  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: -150, receipts: 500, payments: 120, deposits: 300, closing: 730 });
+  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: -150, counted: 0, receipts: 500, payments: 120, deposits: 300, closing: 730 });
 });

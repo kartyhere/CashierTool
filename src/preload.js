@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('cashdesk', {
   },
   dashboard: { get: () => call('dashboard.get') },
   opening: { save: (pieces) => call('opening.save', { pieces }) },
+  drawer: { count: (pieces) => call('drawer.count', { pieces }) },
   cashIn: { save: (data) => call('cashin.save', data) },
   entries: { list: (filter) => call('entries.list', filter || {}), remove: (id) => call('entry.delete', { id }), editVoucher: (data) => call('entry.editVoucher', data),
     detail: (id) => call('entry.detail', { id }) },
