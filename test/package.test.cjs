@@ -19,3 +19,9 @@ test('the build ships only what it needs', () => {
   assert.ok(pkg.build.files.includes('src/**/*'));
   assert.ok(!Object.keys(pkg.dependencies).some((d) => !['sql.js', 'exceljs', 'jspdf'].includes(d)));
 });
+test('release notes come from CHANGES.md for this version', () => {
+  const { execFileSync } = require('node:child_process');
+  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'release-notes.cjs'), pkg.version], { encoding: 'utf8' });
+  assert.ok(out.includes(`Cash-Desk-${pkg.version}-portable.exe`));
+  assert.ok(out.trim().split('\n').length > 3);
+});

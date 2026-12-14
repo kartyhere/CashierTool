@@ -57,8 +57,9 @@ Each note and coin keeps its real colour everywhere it appears (₹500 stone gre
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (135).
+- `npm test` runs the tests (136).
 - `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
+- A push to main with a new version in `package.json` also publishes a GitHub release (tag `vX.Y.Z`) with the .exe and that version's CHANGES.md notes. A version that already has a release is left as it is.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
 - `scripts/ui-smoke*.cjs` drive the real app with Playwright (they set `LICENSE_TEST_OFF`, unpackaged runs only); `scripts/license-smoke.cjs` checks the key window against a stand-in key server; `scripts/demo-shots.cjs` makes the screenshots above.
 

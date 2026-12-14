@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# contents: write lets the build publish a GitHub release for each new version.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -25,3 +29,21 @@ jobs:
           path: dist/Cash-Desk-*-portable.exe
           if-no-files-found: error
           retention-days: 5
+      # Each new version in package.json becomes a release (tag vX.Y.Z) with the .exe and its CHANGES.md notes.
+      # A version that already has a release is left as it is, so a re-run never replaces a published .exe.
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver=$(node -p "require('./package.json').version")
+          tag="v$ver"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; left as it is."
+            exit 0
+          fi
+          node scripts/release-notes.cjs "$ver" > release-notes.md
+          gh release create "$tag" "dist/Cash-Desk-$ver-portable.exe" \
+            --target "$GITHUB_SHA" --title "Cash Desk $ver" --notes-file release-notes.md
