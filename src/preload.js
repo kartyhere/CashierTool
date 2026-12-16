@@ -41,7 +41,9 @@ contextBridge.exposeInMainWorld('cashdesk', {
     serial: (series) => call('serial.get', { series: series || 'voucher' }), serials: () => call('serial.list'),
     register: (filter) => call('register.list', filter || {}), exportRegister: (data) => call('register.export', data), saveSerial: (data) => call('serial.save', data), gaps: () => call('serial.gaps'),
   },
-  people: { search: (q, limit, includeInactive) => call('people.search', { q, limit, includeInactive: Boolean(includeInactive) }), save: (data) => call('people.save', data), history: (id, limit) => call('people.history', { id, limit }), correctBalance: (id, balance, reason, day) => call('people.correctBalance', { id, balance, reason, day }) },
+  people: { search: (q, limit, includeInactive) => call('people.search', { q, limit, includeInactive: Boolean(includeInactive) }), save: (data) => call('people.save', data), history: (id, limit) => call('people.history', { id, limit }), correctBalance: (id, balance, reason, day) => call('people.correctBalance', { id, balance, reason, day }),
+    updateBalances: (changes) => call('people.updateBalances', { changes }) },
+  startup: { asked: () => call('startup.asked') },
   voucher: { preview: (data) => call('voucher.preview', data), save: (data) => call('voucher.save', data) },
   settle: { save: (data) => call('settle.save', data) },
   deposit: { suggest: () => call('deposit.suggest'), save: (data) => call('deposit.save', data) },
@@ -53,7 +55,7 @@ contextBridge.exposeInMainWorld('cashdesk', {
     chooseFolder: () => call('backup.chooseFolder'), restore: (name, password) => call('backup.restore', { name, password }) },
   fsc: { parties: () => call('fsc.parties'), importParties: () => call('fsc.importParties'), run: () => call('fsc.run'), utr: () => call('fsc.utr'), search: (q, party) => call('fsc.search', { q, party }), copyUtr: (row) => call('fsc.copyUtr', { row }), export: (format) => call('fsc.export', { format }) },
   restore: { chooseFile: () => call('restore.chooseFile'), run: (password) => call('restore.run', { password }) },
-  report: { list: () => call('report.list'), run: (data) => call('report.run', data), export: (data) => call('report.export', data) },
+  report: { list: () => call('report.list'), run: (data) => call('report.run', data), export: (data) => call('report.export', data), print: (data) => call('report.print', data) },
   lists: { get: () => call('lists.get'), save: (data) => call('lists.save', data) },
   // The main process locks the app after idle time and tells the page. Returns a function that stops listening.
   onLocked(callback) {

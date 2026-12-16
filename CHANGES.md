@@ -1,5 +1,11 @@
 # Cash Desk changes
 
+## 0.25.0 — Start-up check, people balances, printing and bigger deposits
+- **Start-up check.** On the first open of each day Cash Desk asks whether to update balances before you start: Y cash and people, C cash only, P people only, Esc not now. "Cash and people" opens Update cash balance first, then People balances. It asks once a day, and you can turn it off in Settings.
+- **People balances (L on the home screen, or U on People).** Every active person in one list, one box each, the way the cash count works. Type the new balance (a minus sign for what the person owes you), leave a box empty to keep it, Enter or the arrow keys move to the next person, / finds a person, Ctrl+S saves. Each change is saved as a balance correction today and moves no cash.
+- **Print the cash book (Ctrl+P in Cash book).** Pick landscape (L) or portrait (P), then the normal Windows print box opens to pick the printer. Every page shows the dates, when it was printed, who printed it and Page n of m, with lines to sign at the bottom. PDF and Excel export stay as they were.
+- **Bank deposit is any amount you want.** The note grid now starts empty. Type the amount and press Enter to fill the notes from the drawer, or press Alt+S for the suggested amount. One deposit can be up to ₹20,00,000 (it was ₹10,00,000), and Settings has "Largest bank deposit" to change that.
+
 ## 0.24.0 — Update cash balance and Tally check
 - **Update cash balance (U on the home screen).** Count the notes and coins you have now, at any time, and that count becomes the cash balance. Whatever balance Cash Desk had before (for example ₹11,00,000 carried from earlier days) is replaced by your count (for example ₹2,00,000), and work goes on from there. Nothing asks where the difference went.
 - It is saved as one **Cash balance update** entry today, so the drawer, the home screen and the reports show the new balance. Earlier entries stay as they are. Delete in Entries takes an update back out. With no opening count yet, the first update is the opening count.

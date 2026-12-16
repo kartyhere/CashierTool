@@ -59,6 +59,22 @@ class LedgerService {
     return asked;
   }
 
+  // The first open of the day asks whether to update the cash balance and people's balances (asked once a day,
+  // whatever the answer). Not for an auditor, not before there is an opening count, and not when switched off in Settings.
+  _startupCheck(day) {
+    const s = this.auth.session;
+    if (!s || s.role === 'auditor' || !this.repo.hasOpening()) return false;
+    if (this.repo.getSetting('startup_check_on', '1') === '0') return false;
+    return this.repo.getSetting('startup_check_day', '') !== day;
+  }
+
+  startupAsked() {
+    this._writer();
+    const day = this.today();
+    this.store.transaction(() => this.repo.setSetting('startup_check_day', day), { defer: true });
+    return { day };
+  }
+
   _maxAmount() {
     const n = Number(this.repo.getSetting('max_entry_amount', '1000000'));
     return Number.isInteger(n) && n > 0 ? n : 1000000;
@@ -86,6 +102,8 @@ class LedgerService {
     const limit = Number(this.repo.getSetting('deposit_limit', '500000'));
     const due = drawer.total >= limit && hhmm >= this.repo.getSetting('deposit_banner_from', '12:00');
     return {
+      startupCheck: this._startupCheck(day),
+      mayEditBalances: this._mayEdit(this.auth.session),
       depositDue: due ? depositSuggest({ stock: this._stock(), float: Number(this.repo.getSetting('deposit_float', '5000')) }).total : 0,
       day,
       backupOff: this.repo.getSetting('backup_salt', null) === null,

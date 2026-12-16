@@ -82,6 +82,48 @@ function createWindow(repo) {
   mainWindow.loadFile(path.join(__dirname, 'ui', 'index.html'));
 }
 
+// Print a page made in the main process (src/export/print.js). It opens in its own window, which shows the pages as they
+// will print, and the Windows print box opens over it (printer, copies, pages, orientation). The window has no script,
+// no preload and loads nothing; it closes when the print box is closed. Tests (unpackaged only) get a PDF of the same page.
+function printPage({ html, landscape, name }) {
+  return new Promise((resolve) => {
+    const testDir = !app.isPackaged ? process.env.CASHDESK_PRINT_DIR : null;
+    const win = new BrowserWindow({
+      show: false, parent: mainWindow || undefined, width: landscape ? 1180 : 860, height: 900,
+      title: 'Print preview', backgroundColor: '#ffffff', autoHideMenuBar: true, icon: path.join(__dirname, 'assets', 'app-icon.ico'),
+      webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    });
+    let done = false;
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      if (!win.isDestroyed()) win.destroy();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.focus();
+      resolve(result);
+    };
+    win.on('closed', () => finish({ printed: false }));
+    win.webContents.once('did-fail-load', () => finish({ printed: false, error: 'The page to print could not be made.' }));
+    win.webContents.once('did-finish-load', () => setTimeout(async () => {
+      if (done) return;
+      if (testDir) {
+        try {
+          const pdf = await win.webContents.printToPDF({ landscape, pageSize: 'A4', printBackground: true, preferCSSPageSize: true });
+          const file = path.join(testDir, `${name}-${landscape ? 'landscape' : 'portrait'}.pdf`);
+          fs.writeFileSync(file, pdf);
+          fs.writeFileSync(file.replace(/\.pdf$/, '.html'), html);
+          finish({ printed: true, test: file });
+        } catch (error) { finish({ printed: false, error: error.message }); }
+        return;
+      }
+      win.show();
+      win.webContents.print({ silent: false, printBackground: true, landscape, pageSize: 'A4' }, (printed, reason) => {
+        finish(printed ? { printed: true } : { printed: false, cancelled: reason === 'cancelled' || reason === 'Print job canceled', error: reason && !/cancel/i.test(reason) ? reason : undefined });
+      });
+    }, 150));
+    win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
+  });
+}
+
 function tellPageLocked() {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cashdesk:locked');
 }
@@ -120,6 +162,7 @@ async function boot() {
     ipcMain, guard, auth, ledger, repo, store,
     appInfo: { name: app.getName(), version: app.getVersion() },
     onThemeChange: (theme) => { nativeTheme.themeSource = theme; },
+    printPage,
     backups,
     copyText: (text) => clipboard.writeText(String(text)),
     chooseFolder: async ({ current }) => {

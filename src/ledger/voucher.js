@@ -82,6 +82,15 @@ function install(LedgerService) {
     });
   };
 
+  // One balance correction entry (no cash moves): inside a transaction, after the checks.
+  P._balanceEntry = function (s, person, target, why, day) {
+    const delta = target - Number(person.balance);
+    const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: 0, balanceDelta: delta, flag: 'balance_correction',
+      remark: `Balance corrected from ${Number(person.balance)} to ${target}: ${why}` });
+    this.repo.audit({ userId: s.userId, action: 'balance_correction', table: 'people', rowId: person.id, before: { balance: Number(person.balance) }, after: { balance: target, entryId, reason: why } });
+    return entryId;
+  };
+
   // Correct a person's balance (no cash moves). Kept as its own entry, with the reason and who did it, never as an edit.
   P.correctBalance = function ({ id: personId, balance, reason, day: onDay } = {}) {
     const s = this._writer();
@@ -94,12 +103,40 @@ function install(LedgerService) {
       const person = this.repo.personGet(personId);
       if (!person) throw new UserError('That person was not found.');
       const day = this._openDay({ day: onDay });
-      const delta = target - Number(person.balance);
-      if (delta === 0) throw new UserError(`${person.name}'s balance is already that.`);
-      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'settle', personId: person.id, voucherAmount: 0, cashDelta: 0, balanceDelta: delta, flag: 'balance_correction',
-        remark: `Balance corrected from ${Number(person.balance)} to ${target}: ${why}` });
-      this.repo.audit({ userId: s.userId, action: 'balance_correction', table: 'people', rowId: person.id, before: { balance: Number(person.balance) }, after: { balance: target, entryId, reason: why } });
+      if (target === Number(person.balance)) throw new UserError(`${person.name}'s balance is already that.`);
+      const entryId = this._balanceEntry(s, person, target, why, day);
       return { id: entryId, personName: person.name, before: Number(person.balance), balance: target };
+    });
+  };
+
+  // Update many people's balances in one go (the people register on opening): each changed one gets its own
+  // balance correction entry today, all in one transaction, so either every change is saved or none is.
+  P.updateBalances = function ({ changes, reason } = {}) {
+    const s = this._writer();
+    if (!this._mayEdit(s)) throw new UserError('You do not have permission to correct balances. Ask an admin.', 'FORBIDDEN');
+    if (!Array.isArray(changes) || changes.length > 2000) throw new UserError('The balances are not valid.');
+    const why = text(reason === undefined ? 'Balance update' : reason, 200, 'The reason') || 'Balance update';
+    const seen = new Set();
+    const list = changes.map((c) => {
+      if (!c || typeof c !== 'object') throw new UserError('The balances are not valid.');
+      needId(c.id, 'a person');
+      if (seen.has(c.id)) throw new UserError('A person is listed twice.');
+      seen.add(c.id);
+      return { id: c.id, balance: intIn(c.balance, -10000000, 10000000, 'A balance') };
+    });
+    if (!list.length) throw new UserError('No balance was changed.');
+    return this.store.transaction(() => {
+      const day = this._openDay({});
+      let updated = 0;
+      for (const c of list) {
+        const person = this.repo.personGet(c.id);
+        if (!person) throw new UserError('That person was not found.');
+        if (c.balance === Number(person.balance)) continue;
+        this._balanceEntry(s, person, c.balance, why, day);
+        updated += 1;
+      }
+      if (!updated) throw new UserError('Every balance is already that. Nothing to change.', 'COUNT_SAME');
+      return { updated, unchanged: list.length - updated };
     });
   };
 
@@ -274,8 +311,12 @@ function install(LedgerService) {
     this.auth.requireSession();
     const banks = this.repo.listRows('bank_accounts').filter((b) => b.active).map((b) => ({ id: b.id, name: b.name, balance: this.repo.bankBalance(b.id) }));
     const { suggest } = require('../core/deposit');
-    return { ...suggest({ stock: this._stock(), float: this._number('deposit_float', 5000) }), banks };
+    const stock = this._stock();
+    return { ...suggest({ stock, float: this._number('deposit_float', 5000) }), banks, stock, ids: this._visibleIds(), max: this._maxDeposit() };
   };
+
+  // A bank deposit has its own ceiling (20 lakh unless changed in Settings), apart from the largest single entry.
+  P._maxDeposit = function () { return this._number('max_deposit_amount', 2000000, 1); };
 
   P.saveDeposit = function (input) {
     const s = this.auth.requireSession();
@@ -284,7 +325,7 @@ function install(LedgerService) {
     const pieces = normalizePieces(input.pieces);
     const amount = totalValue(pieces);
     if (amount < 1) throw new UserError('Enter the notes you are depositing.');
-    if (amount > this._maxAmount()) throw new UserError(`One entry can be at most ₹${this._maxAmount().toLocaleString('en-IN')}.`);
+    if (amount > this._maxDeposit()) throw new UserError(`One deposit can be at most ₹${this._maxDeposit().toLocaleString('en-IN')}. Change it in Settings if you need more.`);
     const reference = text(input.reference, 60, 'The reference');
     const remark = text(input.remark, 200, 'The remark');
     return this.store.transaction(() => {

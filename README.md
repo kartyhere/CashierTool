@@ -13,13 +13,15 @@ All screenshots below use dummy data (invented names and amounts).
 ## What it does
 
 - **Voucher (F5 / V):** find the person, enter the amount, pick one of three rounded payouts (to ₹10; the difference stays as that person's balance), see the notes to give, split into expense lines, confirm. The drawer may go short: a real payment can always be entered.
-- **Cash in (F6 / I), Bank deposit (F4 / D), Exchange (X):** every note and coin counted; the drawer and the bank balances move with them.
+- **Cash in (F6 / I), Bank deposit (F4 / D), Exchange (X):** every note and coin counted; the drawer and the bank balances move with them. A deposit is any amount you type (Enter fills the notes, Alt+S the suggestion), up to ₹20,00,000 by default.
 - **Update cash balance (U):** count the notes and coins in hand at any time; that count becomes the cash balance, replacing what Cash Desk had. Saved as one Cash balance update entry today.
+- **People balances (L, or U on People):** every person in one list with one box each; type the new balances and save them together. Each change is a balance correction today; no cash moves.
+- **Start-up check:** on the first open of each day Cash Desk asks whether to update the cash balance, the people balances, or both. It can be turned off in Settings.
 - **Tally check (T):** type Tally's cash balance and count the cash in hand; Cash Desk says whether they match and by how much they differ. Nothing is saved.
 - **Entries (E):** the day's entries. Enter shows one in full, E edits a voucher's expense split, Delete removes an entry (it is kept in the database, marked deleted, and leaves every total).
 - **Entry date (F2 on the home screen):** enter a slip found later on its own earlier date. New entries go on that date until you go back to today. A date that has not come yet is refused.
 - **People (P):** everyone with their balance; add, rename, settle, or correct a balance.
-- **Cash book (B):** one day or several: every entry in order with the cash balance after it, opening to closing; PDF and Excel.
+- **Cash book (B):** one day or several: every entry in order with the cash balance after it, opening to closing; print (Ctrl+P, landscape or portrait, through the Windows print box), PDF and Excel.
 - **Reports (R):** cash book, denomination report (opening, in, out and closing for each note and coin), day entries, voucher register, payments by person, expense summary, receipts by source, bank deposits, person balances. Each as PDF or Excel.
 - **Service payment (F):** load the party codes Excel once, then each month's Excel file. Shows what to pay each bank account, matches the bank's UTR file, searches an invoice number and copies its UTR, and exports Excel / PDF.
 - **Number register (N):** every numbered entry of every series (payment vouchers, cash receipts, contra entries per bank account) in one table; filter, sort, PDF and Excel.
@@ -35,7 +37,7 @@ Each note and coin keeps its real colour everywhere it appears (₹500 stone gre
 |---|---|
 | Enter / Backspace on an empty box | next field / previous field |
 | Esc | back (or cancel a box) |
-| Letters on the home screen | jump to that item (V, I, D, X, E, B, N, P, U, T, R, F, S) |
+| Letters on the home screen | jump to that item (V, I, D, X, E, B, N, P, U, L, T, R, F, S) |
 | F2 on the home screen | entry date for new entries |
 | In Entries: Enter, E, Delete | full details, edit a voucher's split, delete |
 | F5, F6, F4 | voucher, cash in, bank deposit |

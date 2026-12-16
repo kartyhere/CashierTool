@@ -15,7 +15,7 @@ const THEMES = ['dark', 'light'];
 // What an auditor may call once signed in: reading, exporting and their own sign-in. Everything else is refused before it runs.
 const AUDITOR_OK = new Set(['app.info', 'appearance.get', 'appearance.set', 'auth.status', 'auth.setup', 'auth.signIn', 'auth.signOut', 'auth.lock', 'auth.unlock',
   'auth.changePassword', 'auth.touch', 'dashboard.get', 'entries.list', 'entry.detail', 'people.search', 'people.history',
-  'report.list', 'report.run', 'report.export', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
+  'report.list', 'report.run', 'report.export', 'report.print', 'fsc.parties', 'fsc.run', 'fsc.utr', 'fsc.search', 'fsc.copyUtr', 'fsc.export', 'settings.get',
   'users.list', 'denominations.list', 'lists.get', 'serial.get', 'serial.gaps', 'serial.list', 'register.list', 'register.export']);
 
 function describe(error, log) {
@@ -29,7 +29,7 @@ function describe(error, log) {
   return { ok: false, code: 'ERROR', message: 'Something went wrong. Nothing was changed.' };
 }
 
-function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThemeChange = () => {}, chooseSavePath = async () => null, chooseFolder = async () => null, chooseBackupFile = async () => null, chooseExcelFile = async () => null, copyText = () => {}, backups = null, afterRestore = () => {}, log = (e) => console.error(e) }) {
+function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThemeChange = () => {}, printPage = async () => ({ printed: false }), chooseSavePath = async () => null, chooseFolder = async () => null, chooseBackupFile = async () => null, chooseExcelFile = async () => null, copyText = () => {}, backups = null, afterRestore = () => {}, log = (e) => console.error(e) }) {
   function handle(channel, access, fn) {
     ipcMain.handle(channel, async (event, payload) => {
       try {
@@ -95,6 +95,8 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('voucher.save', 'unlocked', (p) => ledger.saveVoucher(p));
   handle('settle.save', 'unlocked', (p) => ledger.saveSettle(p));
   handle('deposit.suggest', 'unlocked', () => ledger.suggestDeposit());
+  handle('people.updateBalances', 'unlocked', (p) => ledger.updateBalances(p));
+  handle('startup.asked', 'unlocked', () => ledger.startupAsked());
   handle('deposit.save', 'unlocked', (p) => ledger.saveDeposit(p));
   handle('exchange.save', 'unlocked', (p) => ledger.saveExchange(p));
   handle('report.list', 'unlocked', () => ledger.reportList());
@@ -110,6 +112,14 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
     require('node:fs').writeFileSync(target, bytes);
     store.transaction(() => repo.setSetting('export_folder', require('node:path').dirname(target)), { defer: true });
     return { path: target };
+  });
+  // Print: the report is built again here, made into a printable page, and the Windows print box opens on it.
+  handle('report.print', 'unlocked', async (p) => {
+    const orientation = p.orientation === 'portrait' ? 'portrait' : 'landscape';
+    const report = ledger.runReport(p);
+    const s = auth.requireSession();
+    const html = require('./export/print').toPrintHtml(report, { orientation, printedAt: store.now(), printedBy: s.username, appName: 'Cash Desk' });
+    return printPage({ html, landscape: orientation === 'landscape', name: report.fileName });
   });
   // Free service payment. The Excel file is read here (the page never touches the file system); the report is kept here for export.
   handle('fsc.parties', 'unlocked', () => ledger.fscPartyCodes());

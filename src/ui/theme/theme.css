@@ -283,3 +283,17 @@ table.register td:nth-child(6), table.register td:nth-child(11) { white-space: n
   .topbar { padding: 14px 16px; }
   .drow { grid-template-columns: 36px minmax(0, 1fr) 44px 92px; }
 }
+
+/* Update people balances (0.25.0): one box per person, like the cash count */
+.grid.balances input { width: 130px; }
+.grid.balances td.idx, .grid.balances td.dept { color: var(--muted); }
+.grid.balances td.after { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.grid.balances td.after.changed { color: var(--text); font-weight: 600; }
+.grid.balances td.after.minus { color: var(--out); font-weight: 600; }
+.grid.balances tr[hidden] { display: none; }
+.deposit-amount { display: flex; gap: 12px; align-items: end; }
+.deposit-amount .field { flex: 1; margin-bottom: 0; }
+.deposit-note { margin-top: 8px; }
+.deposit-note.warn { color: var(--warn); }
+.dialog.wide { max-width: 640px; }
+.dialog .row button { white-space: nowrap; }

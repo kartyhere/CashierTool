@@ -7,7 +7,9 @@
   const { h, api, F, Keys } = A;
   const { countGrid, piecesText, page } = window.CashDeskShared;
 
-  async function open() {
+  // opts.next: where to go after saving or skipping (the start-up check goes on to people's balances).
+  async function open(opts = {}) {
+    const next = typeof opts.next === 'function' ? opts.next : () => A.gateway();
     let dash;
     try { dash = await api.dashboard.get(); } catch (e) { A.toast(e.message); return; }
     const first = !dash.hasOpening;
@@ -32,16 +34,16 @@
         if (!yes) return;
         const r = await api.drawer.count(pieces);
         A.toast(r.opening ? 'Opening count saved' : `Cash balance is now ${F.inr(r.amount)}`);
-        A.gateway();
+        next();
       } catch (e) {
-        if (e.code === 'COUNT_SAME') { A.toast(e.message); A.gateway(); return; }
+        if (e.code === 'COUNT_SAME') { A.toast(e.message); next(); return; }
         error.textContent = e.message;
       } finally { busy = false; }
     }
 
     const node = page({
-      title: 'Update cash balance',
-      hints: ['Enter next count', 'Enter on the last: save', 'Backspace on an empty count: back'],
+      title: opts.nextLabel ? 'Update cash balance · step 1 of 2' : 'Update cash balance',
+      hints: ['Enter next count', 'Enter on the last: save', 'Backspace on an empty count: back', opts.nextLabel ? `Esc skip to ${opts.nextLabel}` : 'Esc back'],
       body: h('div', { class: 'block panel', style: 'max-width:560px' },
         h('h3', {}, 'Count the cash in hand now'),
         h('p', { class: 'hint' }, first
@@ -51,7 +53,7 @@
         h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: submit } }, 'Update balance'))),
     });
     A.show(node);
-    Keys.setScreen({ root: node, onSubmit: submit, onEsc: () => A.gateway() });
+    Keys.setScreen({ root: node, onSubmit: submit, onEsc: next });
     Keys.focusFirst(node);
   }
 

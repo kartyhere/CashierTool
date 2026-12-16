@@ -7,9 +7,11 @@ const FIELDS = {
   rounding_step: ['Rounding step (₹)', 10, 1, 100, 'int'],
   balance_limit: ["Payout suggestions keep a person's balance within (±₹)", 10, 0, 1000, 'int'],
   max_entry_amount: ['Largest amount in one entry (₹)', 1000000, 1000, 100000000, 'int'],
+  max_deposit_amount: ['Largest bank deposit (₹)', 2000000, 1000, 100000000, 'int'],
   deposit_float: ['Cash kept in the drawer after a deposit (₹)', 5000, 0, 1000000, 'int'],
   deposit_limit: ['Show the deposit banner at this much cash (₹)', 500000, 1000, 100000000, 'int'],
   deposit_banner_from: ['Deposit banner from (24 h, HH:MM)', '12:00', null, null, 'time'],
+  startup_check_on: ['Ask to update cash and people balances on the first open of the day (1 yes, 0 no)', 1, 0, 1, 'int'],
   idle_lock_minutes: ['Lock after idle (minutes)', 10, 1, 120, 'int'],
 };
 

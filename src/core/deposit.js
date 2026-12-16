@@ -21,5 +21,26 @@
     return { pieces, total };
   }
 
-  return { suggest };
+  // Any amount the cashier types: the notes are taken from the drawer first, biggest first. Whatever the drawer cannot
+  // cover (the books may be behind the real cash) is made up of the biggest pieces again, so the count always comes to
+  // exactly the amount. `ids` limits which pieces may be used (hidden ones never are). beyond = rupees not in the drawer.
+  function fill({ stock, amount, ids = DENOMS.map((d) => d.id) }) {
+    const allowed = new Set(ids);
+    const use = DENOMS.filter((d) => allowed.has(d.id));
+    const pieces = {};
+    let left = Math.max(0, Math.floor(Number(amount) || 0));
+    for (const d of use) {
+      const k = Math.min(Math.max(0, stock[d.id] || 0), Math.floor(left / d.value));
+      if (k > 0) { pieces[d.id] = k; left -= k * d.value; }
+    }
+    let beyond = 0;
+    for (const d of use) {
+      const k = Math.floor(left / d.value);
+      if (k > 0) { pieces[d.id] = (pieces[d.id] || 0) + k; left -= k * d.value; beyond += k * d.value; }
+    }
+    const total = DENOMS.reduce((t, d) => t + d.value * (pieces[d.id] || 0), 0);
+    return { pieces, total, beyond, short: left };
+  }
+
+  return { suggest, fill };
 });

@@ -184,6 +184,49 @@
     });
   }
 
+  // A choice of a few buttons, each with its own key. choices: [{ key: 'L', label: 'Landscape', value }]. Esc cancels (null).
+  function choiceDialog({ title, text, choices, cancelLabel = 'Cancel', focus = 0 }) {
+    return new Promise((resolve) => {
+      const buttons = choices.map((c, i) => h('button', { class: i === focus ? 'primary' : '', type: 'button' }, `${c.label} (${c.key})`));
+      const no = h('button', { type: 'button' }, `${cancelLabel} (Esc)`);
+      const all = [...buttons, no];
+      const overlay = h('div', { class: 'overlay dim' }, h('div', { class: `block dialog${choices.length > 2 ? ' wide' : ''}` },
+        h('h2', {}, title), text ? h('p', {}, text) : null,
+        h('div', { class: 'row card' }, all),
+        h('div', { class: 'keys' }, `${choices.map((c) => `${c.key} ${c.label.toLowerCase()}`).join(' · ')} · Esc ${cancelLabel.toLowerCase()} · ← → choose · Enter the highlighted one`)));
+      const previous = document.activeElement;
+      let done = false;
+      function finish(answer) {
+        if (done) return;
+        done = true;
+        dialogs.delete(cancel);
+        Keys.setModal(null);
+        overlay.remove();
+        if (previous && previous.focus && document.contains(previous)) previous.focus();
+        resolve(answer);
+      }
+      const cancel = () => finish(null);
+      dialogs.add(cancel);
+      buttons.forEach((b, i) => b.addEventListener('click', () => finish(choices[i].value === undefined ? choices[i].key : choices[i].value)));
+      no.addEventListener('click', cancel);
+      document.body.append(overlay);
+      buttons[focus].focus();
+      Keys.setModal({
+        onKey(name) {
+          const hit = choices.findIndex((c) => c.key === name);
+          if (hit >= 0) { buttons[hit].click(); return true; }
+          if (name === 'Escape') { cancel(); return true; }
+          if (name === 'ArrowLeft' || name === 'ArrowRight') {
+            const at = all.indexOf(document.activeElement);
+            all[(at + (name === 'ArrowLeft' ? all.length - 1 : 1)) % all.length].focus();
+            return true;
+          }
+          return false; // Enter and Tab act on the focused button
+        },
+      });
+    });
+  }
+
   // One-line text box. Resolves with the text, or null when cancelled.
   function promptDialog({ title, label, value = '', digits = false, signed = false, secret = false }) {
     return new Promise((resolve) => {
@@ -225,13 +268,13 @@
   const MENU = [
     ['V', 'Voucher', 'F5', 'voucher'], ['I', 'Cash in', 'F6', 'cashin'], ['D', 'Bank deposit', 'F4', 'deposit'], ['X', 'Exchange', '', 'exchange'],
     ['E', 'Entries', '', 'entries'], ['B', 'Cash book', '', 'cashbook'], ['N', 'Number register', '', 'register'], ['P', 'People', '', 'people'],
-    ['U', 'Update cash balance', '', 'count'], ['T', 'Tally check', '', 'tally'], ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
+    ['U', 'Update cash balance', '', 'count'], ['L', 'People balances', '', 'balances'], ['T', 'Tally check', '', 'tally'], ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
   ];
   // What an auditor sees in the menu: everything that only reads.
   const AUDITOR_MENU = new Set(['entries', 'tally', 'cashbook', 'register', 'people', 'reports', 'fsc', 'settings']);
 
   function enterGateway(user) {
-    session = user; locked = false; entryDay = null;
+    session = user; locked = false; entryDay = null; startupDecided = false;
     gateway();
   }
 
@@ -269,7 +312,7 @@
           h('button', { type: 'button', on: { click: () => open('entries') } }, 'Entries (E)')));
       }
       if (dash.depositDue) {
-        side.append(h('div', { class: 'banner' }, h('span', {}, `Cash is ${F.inr(dash.drawer.total)}. A bank deposit of about ${F.inr(dash.depositDue)} is due.`),
+        side.append(h('div', { class: 'banner' }, h('span', {}, `Cash is ${F.inr(dash.drawer.total)}. You could deposit about ${F.inr(dash.depositDue)} if you want to.`),
           h('button', { type: 'button', on: { click: () => open('deposit') } }, 'Deposit (D)')));
       }
       if (!dash.hasOpening) {
@@ -317,6 +360,29 @@
     if (dash && !dash.hasOpening) hotkeys.O = () => open('opening');
     Keys.setScreen({ root: node, menu: { root: node }, onEsc: askSignOut, hotkeys });
     node.querySelector('[data-menu-item]').focus();
+    // Only the first Gateway after opening or signing in may ask; coming back to it later never does.
+    if (!startupDecided) { startupDecided = true; if (dash && dash.startupCheck) startupCheck(dash); }
+  }
+
+  // First open of the day: the books may be behind (Cash Desk is not used every day), so offer to bring the cash balance
+  // and people's balances up to date before anything else. Asked once a day, whatever the answer.
+  let startupDecided = false;
+  async function startupCheck(dash) {
+    api.startup.asked().catch(() => {});
+    const people = dash.mayEditBalances;
+    const answer = await choiceDialog({
+      title: 'Update balances before you start?',
+      text: `Cash Desk shows ${F.inr(dash.drawer.total)} in cash. If things changed while Cash Desk was closed, update the cash balance${people ? ' and what is due to or from each person' : ''} now.`,
+      choices: [
+        { key: 'Y', label: people ? 'Cash and people' : 'Update cash balance', value: 'both' },
+        ...(people ? [{ key: 'C', label: 'Cash only', value: 'cash' }, { key: 'P', label: 'People only', value: 'people' }] : []),
+      ],
+      cancelLabel: 'Not now',
+    });
+    if (!answer) return;
+    const toPeople = () => Screens.balances.open({ startup: true });
+    if (answer === 'people') toPeople();
+    else Screens.count.open(answer === 'both' && people ? { next: toPeople, nextLabel: 'people balances' } : {});
   }
 
   // F2: enter on an earlier date (a slip found later). Empty means today. A date that has not come yet is refused when saving.
@@ -342,7 +408,7 @@
   }
 
   window.CashDeskApp = {
-    api, h, Keys, F, show, toast, gateway, confirmDialog, promptDialog, themeButton, restoreFromFile,
+    api, h, Keys, F, show, toast, gateway, confirmDialog, promptDialog, choiceDialog, themeButton, restoreFromFile,
     session: () => session, entryDay: () => entryDay,
   };
 

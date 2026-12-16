@@ -24,10 +24,19 @@ const toast = (page, re) => page.waitForFunction((s) => !document.getElementById
   await page.focus('input[data-denom="C1"]'); await page.keyboard.press('Enter');
   await page.waitForSelector('.overlay h2'); await page.keyboard.press('y'); await page.waitForSelector('.menu');
 
-  // Deposit: suggestion is pre-filled, to Bank 2, with a reference
+  // Deposit (0.25.0): optional and any amount. Nothing is filled in until asked: a typed amount fills the notes from the
+  // drawer, biggest first; Alt+S fills the suggestion. To Bank 2, with a reference.
   await page.keyboard.press('F4');
   await page.waitForSelector('select');
   await page.selectOption('select', { label: 'Bank 2 · ₹0' });
+  assert.equal(await page.inputValue('input[data-denom="N500"]'), '');
+  await page.focus('input[aria-label="Amount to deposit"]'); await page.keyboard.type('5700'); await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('input[data-denom="N500"]'), '11');
+  assert.equal(await page.inputValue('input[data-denom="N200"]'), '1');
+  assert.equal(await page.evaluate(() => document.activeElement.closest('label').textContent.includes('Reference')), true, 'Enter on the amount goes on to the reference');
+  await page.focus('input[aria-label="Amount to deposit"]'); await page.keyboard.press('Control+a'); await page.keyboard.type('2500000'); await page.keyboard.press('Enter');
+  assert.match(await page.textContent('.deposit-note'), /at most ₹20,00,000/);
+  await page.keyboard.press('Alt+s');
   const n500 = Number(await page.inputValue('input[data-denom="N500"]'));
   assert.ok(n500 > 0);
   assert.equal(await page.inputValue('input[data-denom="N50"]'), '');

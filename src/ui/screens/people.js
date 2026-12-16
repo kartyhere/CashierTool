@@ -47,7 +47,7 @@
 
     const node = page({
       title: 'People',
-      hints: ['/ search', '↑ ↓ choose', 'S settle', 'B correct balance', 'A add', 'R rename', 'Space switch on / off', 'Esc back'],
+      hints: ['/ search', '↑ ↓ choose', 'S settle', 'B correct balance', 'U update all balances', 'A add', 'R rename', 'Space switch on / off', 'Esc back'],
       body: h('div', { class: 'cols' },
         h('div', { class: 'block panel' }, h('label', { class: 'field' }, h('span', {}, 'Search'), input),
           h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Department'), h('th', { class: 'n' }, 'Balance ₹'))), tbody)),
@@ -65,6 +65,7 @@
       hotkeys: {
         '/': () => { if (typing()) return false; input.focus(); input.select(); return true; },
         S: () => { if (typing()) return false; const p = current(); if (p) window.CashDeskScreens.settle.open(p.id); return true; },
+        U: () => { if (typing()) return false; window.CashDeskScreens.balances.open(); return true; },
         A: async () => { if (typing()) return false; const id = await addPerson(); if (id) open(id); return true; },
         R: async () => {
           if (typing()) return false;
