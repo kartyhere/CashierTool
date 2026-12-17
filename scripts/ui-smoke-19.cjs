@@ -36,7 +36,7 @@ async function launch(userData) {
   });
   await page.keyboard.press('e'); await page.keyboard.press('Escape'); await page.waitForSelector('.menu');
   assert.equal(await page.$('.overlay'), null, 'no start-up question in the run that made the opening count');
-  assert.equal(await page.$$eval('.menu button', (b) => b.length), 14);
+  assert.equal(await page.$$eval('.menu button', (b) => b.length), 15);
   await app.close();
 
   // Opened again: the question comes first.
