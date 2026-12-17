@@ -123,7 +123,8 @@ test('upgrade from version 8: closed days, closed months, versions and the audit
   const { Store } = require('../src/db/store');
   const store = Store.open({ SQL, vault, now: () => new Date(2026, 10, 17, 10) });
   assert.deepEqual(counts(store), before, 'every old table keeps its rows');
-  assert.equal(store.get('SELECT MAX(version) AS v FROM migrations').v, 9);
+  assert.equal(store.get('SELECT MAX(version) AS v FROM migrations').v, MIGRATIONS[MIGRATIONS.length - 1].version);
+  assert.equal(store.get('SELECT COUNT(*) AS n FROM damaged_pieces').n, 0, 'version 10 adds an empty damaged notes table');
   assert.equal(store.get("SELECT value FROM settings WHERE key = 'morning_check_on'").value, '0');
   assert.equal(store.all("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'closed_month%'").length, 0);
   assert.equal(store.get('SELECT cash_delta FROM entries WHERE id = 1').cash_delta, 500);
