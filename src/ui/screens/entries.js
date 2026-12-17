@@ -18,6 +18,15 @@
   const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
+  const typeText = (e) => (e.flag === 'drawer_count' ? 'Balance update' : e.flag === 'damaged' ? 'Damaged notes' : TYPES[e.type] || e.type);
+  // Notes and coins of an entry; for damaged notes, the notes kept aside and (after an exchange) the good notes into the drawer.
+  const notesText = (e) => {
+    if (e.flag !== 'damaged') return piecesText(e.pieces);
+    const aside = e.damagedPieces ? piecesText(e.damagedPieces) : '';
+    const drawer = piecesText(e.pieces);
+    return [aside && `Kept aside: ${aside}`, drawer && `Into the drawer: ${drawer}`].filter(Boolean).join(' · ');
+  };
+
   function detail(e) {
     if (e.type === 'voucher') {
       const text = (l) => `${l.type} ${F.inr(l.amount)}`;
@@ -43,15 +52,15 @@
     try { data = await api.entries.list(day ? { day } : {}); } catch (e) { A.toast(e.message); A.gateway(); return; }
     const f = data.figures;
 
-    const kind = (e) => (e.type === 'exchange' ? 'neutral' : e.cashDelta < 0 ? 'out' : 'in');
+    const kind = (e) => (e.type === 'exchange' || (e.flag === 'damaged' && !e.cashDelta) ? 'neutral' : e.cashDelta < 0 ? 'out' : 'in');
     const rows = data.entries.map((e) => h('tr', { tabindex: '0', class: e.cancelled ? 'gone' : '', data: { menuItem: '1', id: String(e.id) } },
       h('td', { class: 'time' }, timeOf(e.at)),
-      h('td', {}, h('span', { class: `pill ${kind(e)}` }, e.flag === 'drawer_count' ? 'Balance update' : TYPES[e.type] || e.type), e.cancelled ? h('span', { class: 'tag' }, 'cancelled (before 0.22)') : null,
+      h('td', {}, h('span', { class: `pill ${kind(e)}` }, typeText(e)), e.cancelled ? h('span', { class: 'tag' }, 'cancelled (before 0.22)') : null,
         e.reversesId ? h('span', { class: 'tag' }, 'cancellation (before 0.22)') : null,
         e.type === 'voucher' && !e.cancelled && !e.reversesId && !e.lines.length ? h('span', { class: 'tag warn' }, 'not split') : null,
         e.parts ? h('span', { class: 'tag' }, `${e.parts.length} vouchers`) : null),
-      h('td', {}, detail(e), h('div', { class: 'notes' }, piecesText(e.pieces))),
-      h('td', { class: 'n amount ' + kind(e) }, (e.type === 'exchange' ? '' : (e.cashDelta < 0 ? '−' : '+')) + F.inr(e.amount, { symbol: false })),
+      h('td', {}, detail(e), h('div', { class: 'notes' }, notesText(e))),
+      h('td', { class: 'n amount ' + kind(e) }, (kind(e) === 'neutral' ? '' : (e.cashDelta < 0 ? '−' : '+')) + F.inr(e.amount, { symbol: false })),
       h('td', { class: 'by' }, e.user)));
 
     const node = page({
@@ -59,7 +68,7 @@
       hints: data.auditor ? ['← → change day', '↑ ↓ choose an entry', 'Enter full details', 'Esc back']
         : ['← → change day', '↑ ↓ choose an entry', 'Enter full details', 'E edit a voucher', 'Delete delete', 'Esc back'],
       body: [
-        h('div', { class: 'figures' }, [['Opening', f.opening], ...(f.outside ? [['Count adjustments (before 0.22)', f.outside]] : []), ...(f.counted ? [['Balance updates', f.counted]] : []), ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing', f.closing]]
+        h('div', { class: 'figures' }, [['Opening', f.opening], ...(f.outside ? [['Count adjustments (before 0.22)', f.outside]] : []), ...(f.counted ? [['Balance updates', f.counted]] : []), ...(f.damaged ? [['Damaged notes', f.damaged]] : []), ['Receipts', f.receipts], ['Payments', f.payments], ['Deposits', f.deposits], ['Closing', f.closing]]
           .map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, F.inr(v))))),
         h('div', { class: 'block panel' },
           rows.length
@@ -78,7 +87,7 @@
       const yes = await A.confirmDialog({
         title: 'Delete this entry?',
         text: 'It comes out of the drawer, the balances, the cash book and the reports. Enter it again if it was only a typing mistake.',
-        lines: [['Type', entry.flag === 'drawer_count' ? 'Cash balance update' : TYPES[entry.type]], ['Number', entry.serial || '—'], ['Amount', F.inr(entry.voucherAmount || entry.amount)], ['Notes and coins', piecesText(entry.pieces) || '—']],
+        lines: [['Type', entry.flag === 'drawer_count' ? 'Cash balance update' : typeText(entry)], ['Number', entry.serial || '—'], ['Amount', F.inr(entry.voucherAmount || entry.amount)], ['Notes and coins', notesText(entry) || '—']],
         yesLabel: 'Delete',
       });
       if (!yes) return;
@@ -153,7 +162,7 @@
       line('Number', d.serial), line('Type', d.typeLabel), line('Date', d.day), line('Entered at', when(d.at)), line('Entered by', d.user),
       line('Issued to', d.issuedTo), line('Department', d.department), line('Voucher amount', money(d.voucherAmount)), line('Cash change', money(d.cashDelta)),
       d.balanceDelta ? line('Balance change', money(d.balanceDelta)) : null, d.bankDelta ? line('Bank change', money(d.bankDelta)) : null,
-      line('Reference', d.reference), line('Remark', d.remark), line('Notes and coins', piecesText(d.pieces)),
+      line('Reference', d.reference), line('Remark', d.remark), line('Notes and coins', notesText(d)),
       d.parts ? line('Vouchers in this entry', d.parts.map((p, i) => `V${i + 1} ${F.inr(p)}`).join(', ')) : null,
       d.status !== 'active' ? line('Status', d.status) : null,
     ];

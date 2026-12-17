@@ -1,5 +1,14 @@
 # Cash Desk changes
 
+## 0.26.0 — Damaged notes
+- **Damaged notes (A on the home screen).** Type how many damaged notes you keep aside, note by note. You can type the amount too, and Cash Desk checks that the notes add up to it before saving. These notes are added to the cash balance, so Cash Desk's balance matches Tally's even though they are not in the drawer.
+- **They are never paid out or deposited.** The drawer, payout suggestions and bank deposits use only the good notes. The home screen shows the drawer, the damaged notes kept aside, and the cash balance with both. The day's Closing includes them.
+- **They carry over from day to day** until you change them. Open A again and type the new counts: more notes are added to the cash balance. Fewer notes ask where they went: E exchanged for good notes (the same value goes into the drawer, the balance stays the same) or R gone from cash (deposited, returned or written off: the balance goes down, with a remark).
+- **Update cash balance (U)** now counts the drawer only. Leave the damaged notes out of the count; they stay in the cash balance.
+- **Tally check (T)** adds the damaged notes to the cash you count, and says so.
+- Each change is a "Damaged notes" entry today in Entries, the cash book and the day entries report. The denomination report lists the damaged notes kept aside. Delete in Entries takes a change back out.
+- Database version 10 adds a table for the damaged notes. Nothing else in the data changes.
+
 ## 0.25.0 — Start-up check, people balances, printing and bigger deposits
 - **Start-up check.** On the first open of each day Cash Desk asks whether to update balances before you start: Y cash and people, C cash only, P people only, Esc not now. "Cash and people" opens Update cash balance first, then People balances. It asks once a day, and you can turn it off in Settings.
 - **People balances (L on the home screen, or U on People).** Every active person in one list, one box each, the way the cash count works. Type the new balance (a minus sign for what the person owes you), leave a box empty to keep it, Enter or the arrow keys move to the next person, / finds a person, Ctrl+S saves. Each change is saved as a balance correction today and moves no cash.

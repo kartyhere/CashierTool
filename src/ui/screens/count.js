@@ -14,8 +14,9 @@
     try { dash = await api.dashboard.get(); } catch (e) { A.toast(e.message); return; }
     const first = !dash.hasOpening;
     const shown = dash.drawer.total;
+    const damaged = (dash.damaged && dash.damaged.total) || 0;
     const diffLine = h('p', { class: 'lede' });
-    const showDiff = (total) => { diffLine.textContent = `New cash balance: ${F.inr(total)}`; };
+    const showDiff = (total) => { diffLine.textContent = damaged ? `Drawer ${F.inr(total)} + damaged notes ${F.inr(damaged)} = cash balance ${F.inr(total + damaged)}` : `New cash balance: ${F.inr(total)}`; };
     const grid = countGrid({ onChange: showDiff });
     showDiff(0);
     const error = h('div', { class: 'error', role: 'alert' });
@@ -27,7 +28,9 @@
       const total = grid.total();
       error.textContent = '';
       if (first && total < 1) { error.textContent = 'Enter at least one note or coin.'; return; }
-      const lines = [['New cash balance', F.inr(total)], ...(first ? [] : [['Balance before', F.inr(shown)]]), ['Notes and coins', piecesText(pieces) || 'nothing']];
+      const lines = damaged
+        ? [['Drawer count', F.inr(total)], ['Damaged notes kept aside', F.inr(damaged)], ['New cash balance', F.inr(total + damaged)], ['Balance before', F.inr(shown + damaged)], ['Notes and coins', piecesText(pieces) || 'nothing']]
+        : [['New cash balance', F.inr(total)], ...(first ? [] : [['Balance before', F.inr(shown)]]), ['Notes and coins', piecesText(pieces) || 'nothing']];
       busy = true;
       try {
         const yes = await A.confirmDialog({ title: first ? 'Save as the opening count?' : 'Update the cash balance?', lines, yesLabel: 'Save' });
@@ -48,7 +51,9 @@
         h('h3', {}, 'Count the cash in hand now'),
         h('p', { class: 'hint' }, first
           ? 'Count every note and coin in the drawer. Leave a row empty if you have none. This becomes the opening count.'
-          : `Type how many of each note and coin you have now. This count becomes the cash balance and replaces the ${F.inr(shown)} Cash Desk has. Earlier entries stay as they are.`),
+          : damaged
+            ? `Count the good notes and coins in the drawer now; leave out the damaged notes kept aside. This count replaces the ${F.inr(shown)} drawer Cash Desk has, and the ${F.inr(damaged)} of damaged notes stays in the cash balance (change it with A on the home screen).`
+            : `Type how many of each note and coin you have now. This count becomes the cash balance and replaces the ${F.inr(shown)} Cash Desk has. Earlier entries stay as they are.`),
         grid.node, diffLine, error,
         h('div', { class: 'row card' }, h('button', { class: 'primary', type: 'button', on: { click: submit } }, 'Update balance'))),
     });

@@ -67,6 +67,7 @@ function registerIpc({ ipcMain, guard, auth, ledger, repo, store, appInfo, onThe
   handle('dashboard.get', 'unlocked', () => ledger.dashboard());
   handle('opening.save', 'unlocked', (p) => ledger.saveOpening(p));
   handle('drawer.count', 'unlocked', (p) => ledger.saveDrawerCount(p));
+  handle('damaged.save', 'unlocked', (p) => ledger.saveDamaged(p));
   handle('cashin.save', 'unlocked', (p) => ledger.saveCashIn(p));
   handle('entries.list', 'unlocked', (p) => ledger.entries(p));
   handle('entry.delete', 'unlocked', (p) => ledger.deleteEntry(p));

@@ -247,6 +247,14 @@ function install(LedgerService) {
     return this.store.transaction(() => {
       const e = this.repo.getEntry(entryId);
       if (!e || e.deleted) throw new UserError('That entry was not found.');
+      // Damaged notes: deleting an entry must not leave fewer than none of a note kept aside (a later entry took them out).
+      if (e.flag === 'damaged') {
+        const held = this.repo.damagedCounts();
+        const mine = this.repo.damagedPiecesOf(e.id);
+        if (Object.entries(mine).some(([d, q]) => (held[d] || 0) - q < 0)) {
+          throw new UserError('A later damaged notes entry took some of these notes out. Delete that one first.', 'DAMAGED_LATER');
+        }
+      }
       const ids = [e.id];
       if (e.reverses_id) ids.push(Number(e.reverses_id));
       const rev = this.repo.reversalOf(e.id);
@@ -266,10 +274,11 @@ function install(LedgerService) {
     const rev = this.repo.reversalOf(e.id);
     const of = e.reverses_id ? this.repo.getEntry(e.reverses_id) : null;
     return {
-      id: e.id, serial: numbersLabel(this.repo.numbersOf(e.id)) || e.serial, numbers: this.repo.numbersOf(e.id), day: e.day, at: e.created_at, user: e.user_name, type: e.type, typeLabel: TYPE_LABEL[e.type] || e.type, source: e.source,
+      id: e.id, serial: numbersLabel(this.repo.numbersOf(e.id)) || e.serial, numbers: this.repo.numbersOf(e.id), day: e.day, at: e.created_at, user: e.user_name, type: e.type, typeLabel: e.flag === 'damaged' ? 'Damaged notes' : TYPE_LABEL[e.type] || e.type, source: e.source,
       issuedTo: issuedTo(e), person: e.person_name, branch: e.branch_name, department: e.department_name, bank: e.bank_name, partyName: e.party_name,
       voucherAmount: e.voucher_amount, cashDelta: e.cash_delta, balanceDelta: e.balance_delta, bankDelta: e.bank_delta, reference: e.reference, remark: e.remark, flag: e.flag,
       parts: e.parts_json ? JSON.parse(e.parts_json) : null, lines: this.repo.linesOf(e.id), pieces: this.repo.piecesOf(e.id),
+      damagedPieces: e.flag === 'damaged' ? this.repo.damagedPiecesOf(e.id) : null,
       status: e.deleted ? 'deleted' : e.cancelled_at ? 'cancelled' : e.reverses_id ? 'cancellation' : 'active',
       cancelled: rev ? { at: rev.created_at, day: rev.day, entryId: rev.id, user: (this.repo.entryFull(rev.id) || {}).user_name, reason: (rev.remark || '').replace(/^CANCELS [^:]*: /, '') }
         : null,

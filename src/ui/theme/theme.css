@@ -135,6 +135,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .list-card h3 { font-size: 16px; margin-bottom: 8px; }
 .list-card .li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .list-card .li span { color: var(--muted); }
+.list-card .li.total span { color: var(--text); font-weight: 600; }
+.list-card .li.total { border-top-width: 2px; }
 .statusbar { border-top: 1px solid var(--line); background: var(--surface); padding: 8px 24px; color: var(--muted); font-size: 12.5px; display: flex; gap: 6px 20px; flex-wrap: wrap; }
 .statusbar span { display: inline-flex; align-items: center; gap: 7px; }
 

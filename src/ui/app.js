@@ -268,7 +268,7 @@
   const MENU = [
     ['V', 'Voucher', 'F5', 'voucher'], ['I', 'Cash in', 'F6', 'cashin'], ['D', 'Bank deposit', 'F4', 'deposit'], ['X', 'Exchange', '', 'exchange'],
     ['E', 'Entries', '', 'entries'], ['B', 'Cash book', '', 'cashbook'], ['N', 'Number register', '', 'register'], ['P', 'People', '', 'people'],
-    ['U', 'Update cash balance', '', 'count'], ['L', 'People balances', '', 'balances'], ['T', 'Tally check', '', 'tally'], ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
+    ['U', 'Update cash balance', '', 'count'], ['A', 'Damaged notes', '', 'damaged'], ['L', 'People balances', '', 'balances'], ['T', 'Tally check', '', 'tally'], ['R', 'Reports', '', 'reports'], ['F', 'Service payment', '', 'fsc'], ['S', 'Settings', '', 'settings'],
   ];
   // What an auditor sees in the menu: everything that only reads.
   const AUDITOR_MENU = new Set(['entries', 'tally', 'cashbook', 'register', 'people', 'reports', 'fsc', 'settings']);
@@ -322,7 +322,7 @@
       const f = dash.figures;
       const stat = (label, value, cls = '') => h('div', { class: `stat ${cls}` }, h('span', {}, label), h('b', {}, F.inr(value)));
       side.append(h('div', { class: 'stats' },
-        stat('Opening', f.opening), ...(f.outside ? [stat('Count adjustments (before 0.22)', f.outside)] : []), ...(f.counted ? [stat('Balance updates', f.counted)] : []),
+        stat('Opening', f.opening), ...(f.outside ? [stat('Count adjustments (before 0.22)', f.outside)] : []), ...(f.counted ? [stat('Balance updates', f.counted)] : []), ...(f.damaged ? [stat('Damaged notes', f.damaged)] : []),
         stat('Receipts', f.receipts, 'in'), stat('Payments', f.payments, 'out'), stat('Deposits', f.deposits), stat('Closing', f.closing, 'lead')));
       const positive = dash.drawer.rows.filter((r) => r.amount > 0);
       const drawer = h('div', { class: 'block drawer' },
@@ -330,9 +330,14 @@
         positive.length ? h('div', { class: 'tray-bar', 'aria-hidden': 'true' }, positive.map((r) => h('i', { data: { denom: r.id }, style: `flex:${r.amount} 0 0`, title: r.label }))) : null,
         dash.drawer.rows.map((r) => h('div', { class: `drow${r.qty < 0 ? ' short' : r.qty === 0 ? ' empty' : ''}`, data: { denom: r.id } },
           h('span', { class: `sw${r.kind === 'coin' ? ' coin' : ''}` }), h('span', {}, r.label), h('span', { class: 'q' }, `× ${r.qty}`), h('span', { class: 'a' }, F.inr(r.amount)))));
-      side.append(h('div', { class: 'cols2' }, drawer,
-        dash.banks.length ? h('div', { class: 'stack' }, h('div', { class: 'block list-card' }, h('h3', {}, 'Banks'),
-          dash.banks.map((b) => h('div', { class: 'li' }, h('span', {}, b.name), h('b', {}, F.inr(b.balance)))))) : null));
+      const kept = dash.damaged && dash.damaged.total ? h('div', { class: 'block list-card damaged' },
+        h('h3', {}, 'Damaged notes kept aside'),
+        dash.damaged.rows.filter((r) => r.qty).map((r) => h('div', { class: 'li', data: { denom: r.id } }, h('span', {}, `${r.label} × ${r.qty}`), h('b', {}, F.inr(r.amount)))),
+        h('div', { class: 'li total' }, h('span', {}, 'Damaged notes'), h('b', {}, F.inr(dash.damaged.total))),
+        h('div', { class: 'li total' }, h('span', {}, 'Cash balance (drawer + damaged)'), h('b', {}, F.inr(dash.cashBalance)))) : null;
+      const banks = dash.banks.length ? h('div', { class: 'block list-card' }, h('h3', {}, 'Banks'),
+        dash.banks.map((b) => h('div', { class: 'li' }, h('span', {}, b.name), h('b', {}, F.inr(b.balance))))) : null;
+      side.append(h('div', { class: 'cols2' }, drawer, kept || banks ? h('div', { class: 'stack' }, kept, banks) : null));
     }
 
     const tray = () => h('span', { class: 'tray', 'aria-hidden': 'true' }, ['N500', 'N200', 'N100', 'N50', 'N20'].map((id, i) => h('i', { data: { denom: id }, style: `height:${22 - i * 3}px` })));
@@ -372,7 +377,7 @@
     const people = dash.mayEditBalances;
     const answer = await choiceDialog({
       title: 'Update balances before you start?',
-      text: `Cash Desk shows ${F.inr(dash.drawer.total)} in cash. If things changed while Cash Desk was closed, update the cash balance${people ? ' and what is due to or from each person' : ''} now.`,
+      text: `Cash Desk shows ${F.inr(dash.cashBalance)} in cash${dash.damaged && dash.damaged.total ? `, with ${F.inr(dash.damaged.total)} of damaged notes kept aside` : ''}. If things changed while Cash Desk was closed, update the cash balance${people ? ' and what is due to or from each person' : ''} now.`,
       choices: [
         { key: 'Y', label: people ? 'Cash and people' : 'Update cash balance', value: 'both' },
         ...(people ? [{ key: 'C', label: 'Cash only', value: 'cash' }, { key: 'P', label: 'People only', value: 'people' }] : []),

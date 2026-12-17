@@ -105,6 +105,23 @@ function createRepo(store) {
         if (qty !== 0) store.run('INSERT INTO entry_pieces (entry_id, denom_id, qty) VALUES (?, ?, ?)', [entryId, id, qty]);
       }
     },
+    // ---- damaged notes kept aside (counted in the cash balance, never in the drawer) ----
+    damagedCounts(day = null) {
+      const out = {};
+      for (const r of store.all(`SELECT p.denom_id AS id, SUM(p.qty) AS qty FROM damaged_pieces p JOIN entries e ON e.id = p.entry_id
+        WHERE e.deleted = 0 AND (? IS NULL OR e.day <= ?) GROUP BY p.denom_id`, [day, day])) out[r.id] = Number(r.qty);
+      return out;
+    },
+    insertDamagedPieces(entryId, pieces) {
+      for (const [id, qty] of Object.entries(pieces)) {
+        if (qty !== 0) store.run('INSERT INTO damaged_pieces (entry_id, denom_id, qty) VALUES (?, ?, ?)', [entryId, id, qty]);
+      }
+    },
+    damagedPiecesOf(entryId) {
+      const out = {};
+      for (const r of store.all('SELECT denom_id AS id, qty FROM damaged_pieces WHERE entry_id = ?', [entryId])) out[r.id] = Number(r.qty);
+      return out;
+    },
     getEntry(id) { return store.get('SELECT * FROM entries WHERE id = ?', [id]); },
     piecesOf(entryId) {
       const out = {};

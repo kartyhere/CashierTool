@@ -15,6 +15,7 @@ const MIGRATIONS = [
   { version: 7, name: 'start count: full day or half day', file: 'migrations/007_start_count.sql' },
   { version: 8, name: 'one number per voucher', file: 'migrations/008_entry_numbers.sql' },
   { version: 9, name: 'data entry: no locks, no reconciliation', file: 'migrations/009_data_entry.sql' },
+  { version: 10, name: 'damaged notes kept aside', file: 'migrations/010_damaged_notes.sql' },
 ];
 
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;

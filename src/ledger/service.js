@@ -90,6 +90,16 @@ class LedgerService {
     return { rows, total: rows.reduce((s, r) => s + r.amount, 0) };
   }
 
+  // Damaged notes kept aside: part of the cash balance, never in the drawer.
+  damaged() {
+    const counts = this.repo.damagedCounts();
+    const rows = DENOMS.map((d) => {
+      const qty = counts[d.id] || 0;
+      return { id: d.id, label: d.label, value: d.value, kind: d.kind, qty, amount: qty * d.value };
+    });
+    return { rows, total: rows.reduce((s, r) => s + r.amount, 0) };
+  }
+
   dashboard() {
     this.auth.requireSession();
     const day = this.today();
@@ -97,6 +107,7 @@ class LedgerService {
     const banks = this.repo.listRows('bank_accounts').filter((b) => b.active)
       .map((b) => ({ id: b.id, name: b.name, balance: this.repo.bankBalance(b.id) }));
     const drawer = this.drawer();
+    const damaged = this.damaged();
     const clock = this.store.now();
     const hhmm = `${pad(clock.getHours())}:${pad(clock.getMinutes())}`;
     const limit = Number(this.repo.getSetting('deposit_limit', '500000'));
@@ -111,6 +122,8 @@ class LedgerService {
       clockBehind: Boolean(last && day < last),
       unsplit: this.repo.unsplitVouchers().length,
       drawer,
+      damaged,
+      cashBalance: drawer.total + damaged.total,
       figures: figures(this.repo.entryDeltas(), day),
       banks,
     };
@@ -130,7 +143,10 @@ class LedgerService {
       partyName: e.party_name, branch: e.branch_name, department: e.department_name, bank: e.bank_name,
       amount: Math.abs(e.cash_delta), cashDelta: e.cash_delta, bankDelta: e.bank_delta, remark: e.remark, reference: e.reference,
       deleted: Boolean(e.deleted), serial: numbersLabel(numbers.get(Number(e.id)) || []) || e.serial, cancelled: Boolean(e.cancelled_at), reversesId: e.reverses_id, pieces: this.repo.piecesOf(e.id), parts: e.parts_json ? JSON.parse(e.parts_json) : null,
-    })).map((e) => (e.type === 'exchange' ? { ...e, amount: Object.entries(e.pieces).reduce((t, [d, q]) => t + (q < 0 ? -q * BY_ID[d].value : 0), 0) } : e));
+      damagedPieces: e.flag === 'damaged' ? this.repo.damagedPiecesOf(e.id) : null,
+    })).map((e) => (e.type === 'exchange' ? { ...e, amount: Object.entries(e.pieces).reduce((t, [d, q]) => t + (q < 0 ? -q * BY_ID[d].value : 0), 0) }
+      // damaged notes exchanged for good ones: no cash change, so the amount shown is the value exchanged
+      : e.flag === 'damaged' && e.cashDelta === 0 ? { ...e, amount: Object.entries(e.pieces).reduce((t, [d, q]) => t + q * BY_ID[d].value, 0) } : e));
     const s = this.auth.requireSession();
     return { day: d, entries: rows, figures: figures(this.repo.entryDeltas(), d), mayEdit: s.role !== 'auditor' && this._mayEdit(s), auditor: s.role === 'auditor' };
   }
@@ -185,6 +201,58 @@ class LedgerService {
       this.repo.insertPieces(entryId, diff);
       this.repo.audit({ userId: s.userId, action: 'drawer_count', table: 'entries', rowId: entryId, after: { day, counted: p, book, delta } });
       return { id: entryId, amount: counted, difference: delta, opening: false };
+    });
+  }
+
+  // ---- damaged notes kept aside ----
+  // The cashier types how many damaged notes are kept aside now. Notes added to the pile are added to the cash balance
+  // (they were left out of the drawer count, but they are still cash, so the balance matches Tally). Notes that leave the
+  // pile either were exchanged for good notes, which go into the drawer (the balance stays the same), or left the cash
+  // altogether (deposited, returned or written off: the balance goes down, and a remark says what happened).
+  // input: { pieces: counts held now, amount?: the total typed, to check the counts, way?: 'exchanged' | 'gone', remark? }
+  saveDamaged(input) {
+    const s = this.auth.requireSession();
+    const p = normalizePieces((input || {}).pieces);
+    const held = totalValue(p);
+    if (input.amount !== undefined && input.amount !== null) {
+      if (!Number.isInteger(input.amount) || input.amount < 0) throw new UserError('The amount must be whole rupees.');
+      if (input.amount !== held) throw new UserError(`The notes add up to ₹${held.toLocaleString('en-IN')}, not ₹${input.amount.toLocaleString('en-IN')}. Check the counts.`, 'AMOUNT_MISMATCH');
+    }
+    if (held > this._maxAmount() * 10) throw new UserError('That total is too large. Check the counts.');
+    const remark = text(input.remark, 200, 'The remark');
+    this._writer();
+    return this.store.transaction(() => {
+      const before = this.repo.damagedCounts();
+      const diff = {}; const back = {};
+      let added = 0, removed = 0, beforeTotal = 0;
+      for (const d of DENOMS) {
+        const b = before[d.id] || 0;
+        beforeTotal += b * d.value;
+        const q = (p[d.id] || 0) - b;
+        if (q === 0) continue;
+        diff[d.id] = q;
+        if (q > 0) added += q * d.value;
+        else { removed -= q * d.value; back[d.id] = -q; }
+      }
+      if (!Object.keys(diff).length) throw new UserError('The damaged notes are already this count. Nothing to change.', 'COUNT_SAME');
+      let way = null;
+      if (removed > 0) {
+        way = input.way;
+        if (way !== 'exchanged' && way !== 'gone') throw new UserError(`Say where the ₹${removed.toLocaleString('en-IN')} of damaged notes went.`, 'WAY_NEEDED');
+        if (way === 'gone' && !remark) throw new UserError('Add a remark to say where the damaged notes went.');
+      }
+      const cashDelta = added - (way === 'gone' ? removed : 0);
+      const money = (n) => `₹${n.toLocaleString('en-IN')}`;
+      const bits = [];
+      if (added) bits.push(`${money(added)} kept aside`);
+      if (removed) bits.push(way === 'exchanged' ? `${money(removed)} exchanged for good notes` : `${money(removed)} gone from cash`);
+      const auto = `Damaged notes: ${bits.join(', ')} (now ${money(held)}, was ${money(beforeTotal)})`;
+      const day = this.today();
+      const entryId = this.repo.insertEntry({ day, userId: s.userId, type: 'count_adjust', flag: 'damaged', cashDelta, remark: remark ? `${auto}. ${remark}` : auto });
+      this.repo.insertDamagedPieces(entryId, diff);
+      if (way === 'exchanged') this.repo.insertPieces(entryId, back);
+      this.repo.audit({ userId: s.userId, action: 'damaged_notes', table: 'entries', rowId: entryId, after: { day, held: p, before, way, cashDelta } });
+      return { id: entryId, held, added, removed, way, cashDelta };
     });
   }
 

@@ -70,6 +70,72 @@ test('update cash balance: the count in hand becomes the cash balance at any tim
   assert.equal(a.ledger.dashboard().drawer.total, 970);
 });
 
+test('damaged notes kept aside: added to the cash balance, never in the drawer, carried over until changed', async () => {
+  const a = await signedIn();
+  a.ledger.saveDrawerCount({ pieces: { N500: 10, N100: 5 } });           // opening 5,500 of good notes
+  // 4 x 500 and 2 x 100 kept aside: the amount typed must match the notes
+  rejects(() => a.ledger.saveDamaged({ pieces: { N500: 4, N100: 2 }, amount: 2100 }), 'AMOUNT_MISMATCH');
+  const r = a.ledger.saveDamaged({ pieces: { N500: 4, N100: 2 }, amount: 2200 });
+  assert.equal(r.added, 2200);
+  assert.equal(r.cashDelta, 2200);
+  let d = a.ledger.dashboard();
+  assert.equal(d.drawer.total, 5500);                                    // the drawer is untouched
+  assert.equal(d.damaged.total, 2200);
+  assert.equal(d.cashBalance, 7700);
+  assert.equal(d.figures.damaged, 2200);
+  assert.equal(d.figures.closing, 7700);                                 // the closing balance (what Tally shows) includes them
+  // a payout or deposit never uses them: the stock is the drawer alone
+  assert.equal(a.ledger._stock().N500, 10);
+  // the same count again changes nothing
+  rejects(() => a.ledger.saveDamaged({ pieces: { N500: 4, N100: 2 } }), 'COUNT_SAME');
+  // updating the cash balance counts only the drawer; the damaged notes stay
+  a.ledger.saveDrawerCount({ pieces: { N500: 9, N100: 5 } });
+  d = a.ledger.dashboard();
+  assert.equal(d.drawer.total, 5000);
+  assert.equal(d.cashBalance, 7200);
+  assert.equal(d.figures.closing, 7200);
+  // fewer kept aside needs a way: exchanged for good notes keeps the balance and puts the notes in the drawer
+  rejects(() => a.ledger.saveDamaged({ pieces: { N500: 2, N100: 2 } }), 'WAY_NEEDED');
+  const x = a.ledger.saveDamaged({ pieces: { N500: 2, N100: 2 }, way: 'exchanged' });
+  assert.equal(x.cashDelta, 0);
+  d = a.ledger.dashboard();
+  assert.equal(d.drawer.rows.find((r2) => r2.id === 'N500').qty, 11);
+  assert.equal(d.damaged.total, 1200);
+  assert.equal(d.cashBalance, 7200);
+  // gone from cash needs a remark and lowers the balance
+  assert.throws(() => a.ledger.saveDamaged({ pieces: { N100: 2 }, way: 'gone' }), /remark/);
+  const g = a.ledger.saveDamaged({ pieces: { N100: 2 }, way: 'gone', remark: 'deposited at Bank 1' });
+  assert.equal(g.cashDelta, -1000);
+  d = a.ledger.dashboard();
+  assert.equal(d.damaged.total, 200);
+  assert.equal(d.cashBalance, 6200);
+  assert.equal(d.drawer.total, 6000);
+  // the entries list and the cash book name them
+  const list = a.ledger.entries().entries.filter((e) => e.flag === 'damaged');
+  assert.equal(list.length, 3);
+  assert.deepEqual(list[0].damagedPieces, { N500: 4, N100: 2 });
+  assert.deepEqual(list[1].pieces, { N500: 2 });
+  assert.equal(list[1].amount, 1000);
+  assert.match(list[2].remark, /₹1,000 gone from cash.*deposited at Bank 1/);
+  const day = a.ledger.today();
+  const rows = a.ledger.runReport({ report: 'cashledger', from: day, to: day }).sections[0].rows;
+  assert.equal(rows.filter((x2) => x2.type === 'Damaged notes').length, 3);
+  assert.equal(rows[rows.length - 1].balance, 6200);
+  const denom = a.ledger.runReport({ report: 'denomination', from: day, to: day }).sections;
+  const kept = denom.find((s2) => /Damaged notes kept aside/.test(s2.heading));
+  assert.deepEqual(kept.rows, [{ denom: '₹100 note', count: 2, amount: 200 }]);
+  // deleting the first entry would leave fewer than none kept aside: refused until the later ones go
+  rejects(() => a.ledger.deleteEntry({ id: list[0].id }), 'DAMAGED_LATER');
+  a.ledger.deleteEntry({ id: list[2].id });
+  assert.equal(a.ledger.dashboard().cashBalance, 7200);
+  // carried over: the next day still has them
+  a.advance(24 * 3600 * 1000);
+  d = a.ledger.dashboard();
+  assert.equal(d.damaged.total, 1200);
+  assert.equal(d.figures.opening, 7200);
+  assert.equal(d.figures.damaged, 0);
+});
+
 test('pieces are validated', async () => {
   const a = await signedIn();
   for (const bad of [{ N500: 1.5 }, { N500: -1 }, { X9: 1 }, { N500: '2' }, null, [], {}]) {
@@ -166,7 +232,7 @@ test('day figures are pure and add up', () => {
     { day: '2026-11-17', type: 'bank_deposit', cash_delta: -300 },
     { day: '2026-11-18', type: 'cash_in', cash_delta: 9999 },
   ];
-  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: 0, counted: 0, receipts: 500, payments: 120, deposits: 300, closing: 880 });
+  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: 0, counted: 0, damaged: 0, receipts: 500, payments: 120, deposits: 300, closing: 880 });
   rows.push({ day: '2026-11-17', type: 'count_adjust', cash_delta: -150, flag: 'outside_start' });
-  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: -150, counted: 0, receipts: 500, payments: 120, deposits: 300, closing: 730 });
+  assert.deepEqual(figures(rows, '2026-11-17'), { opening: 800, outside: -150, counted: 0, damaged: 0, receipts: 500, payments: 120, deposits: 300, closing: 730 });
 });

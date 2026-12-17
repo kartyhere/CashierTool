@@ -46,6 +46,7 @@ function particulars(e) {
   else if (e.type === 'settle') bits.push(e.person_name, e.flag === 'balance_correction' ? 'balance corrected (no cash)' : e.cash_delta > 0 ? 'collected' : 'paid');
   else if (e.type === 'exchange') bits.push('Notes changed');
   else if (e.type === 'count_adjust' && e.flag === 'drawer_count') bits.push(e.remark || 'Cash balance updated');
+  else if (e.type === 'count_adjust' && e.flag === 'damaged') bits.push(e.remark || 'Damaged notes');
   else if (e.type === 'count_adjust') bits.push(e.flag === 'outside_start' ? 'Start count: changes made outside Cash Desk (before 0.22)' : e.flag === 'handback' ? 'Difference at hand back (before 0.22)' : 'Difference at day close (before 0.22)');
   if (e.reference) bits.push(`Ref ${e.reference}`);
   if (e.remark && e.type !== 'count_adjust') bits.push(e.remark);
@@ -77,7 +78,7 @@ const BUILDERS = {
         balance += d;
         const isReceipt = d > 0; if (isReceipt) rec += d; else pay -= d;
         const nums = numbers.get(Number(e.id)) || [];
-        rows.push({ time: timeOf(e.created_at), no: numbersLabel(nums) || e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : e.flag === 'drawer_count' ? 'Cash balance update' : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
+        rows.push({ time: timeOf(e.created_at), no: numbersLabel(nums) || e.serial || '', type: e.reverses_id ? `Cancellation (${TYPE_LABEL[e.type]})` : e.flag === 'drawer_count' ? 'Cash balance update' : e.flag === 'damaged' ? 'Damaged notes' : TYPE_LABEL[e.type], particulars: particulars(e), by: e.user_name,
           receipt: d > 0 ? d : null, payment: d < 0 ? -d : null, balance });
       }
       rows.push({ time: '', no: '', type: 'Closing balance', particulars: 'Carried forward to the next day', by: '', receipt: null, payment: null, balance });
@@ -139,6 +140,12 @@ const BUILDERS = {
       { heading: 'By note and coin (pieces)', columns: [col('day', 'Day'), col('denom', 'Note / coin'), col('opening', 'Opening', 'int'), col('in', 'In', 'int'), col('out', 'Out', 'int'),
         col('closing', 'Closing', 'int')], rows },
       { heading: 'Day totals (rupees)', columns: [col('day', 'Day'), money('opening', 'Opening'), money('in', 'In'), money('out', 'Out'), money('closing', 'Closing')], rows: totals },
+      ...(() => {
+        const held = repo.damagedCounts(to);
+        const kept = DENOMS.filter((d) => held[d.id]).map((d) => ({ denom: d.label, count: held[d.id], amount: held[d.id] * d.value }));
+        return kept.length ? [{ heading: `Damaged notes kept aside at ${to} (in the cash balance, not in the drawer)`, columns: [col('denom', 'Note / coin'), col('count', 'Count', 'int'), money('amount', 'Amount')],
+          rows: kept, totals: { count: sum(kept, 'count'), amount: sum(kept, 'amount') } }] : [];
+      })(),
       { heading: `Bank balances at ${to}`, columns: [col('name', 'Bank'), money('balance', 'Balance')], rows: repo.banksAsOf(to), totals: { balance: sum(repo.banksAsOf(to), 'balance') } },
     ];
   },
@@ -148,9 +155,9 @@ const BUILDERS = {
     const rows = entries.map((e) => {
       const who = e.type === 'voucher' || e.type === 'settle' ? e.person_name : e.type === 'bank_deposit' ? e.bank_name
         : e.source === 'branch' ? e.branch_name : e.source === 'department' ? e.department_name : e.source === 'bank_withdrawal' ? e.bank_name : e.party_name;
-      return { day: e.day, time: timeOf(e.created_at), no: e.id, type: TYPE_LABEL[e.type], who: who || '', department: e.department_name || '',
+      return { day: e.day, time: timeOf(e.created_at), no: e.id, type: e.flag === 'damaged' ? 'Damaged notes' : e.flag === 'drawer_count' ? 'Cash balance update' : TYPE_LABEL[e.type], who: who || '', department: e.department_name || '',
         amount: e.voucher_amount || Math.abs(e.cash_delta), cash: e.cash_delta, balance: e.balance_delta, breakup: breakup(pieces.filter((p) => p.entry_id === e.id)),
-        by: e.user_name, note: [e.reference, e.remark].filter(Boolean).join(' · '), flag: e.flag ? 'Outside limit' : '' };
+        by: e.user_name, note: [e.reference, e.remark].filter(Boolean).join(' · '), flag: e.type === 'voucher' && e.flag ? 'Outside limit' : '' };
     });
     return [{ heading: null, columns: [col('day', 'Day'), col('time', 'Time'), col('no', 'No', 'int'), col('type', 'Type'), col('who', 'Person / source'), col('department', 'Department'),
       col('amount', 'Amount', 'money'), col('cash', 'Cash change', 'money'), col('balance', 'Balance change', 'money'), col('breakup', 'Notes (+ in, − out)'), col('by', 'By'), col('note', 'Reference / remark'), col('flag', 'Flag')], rows,
