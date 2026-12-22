@@ -2,6 +2,12 @@
 
 A portable Windows app for the head-office cashier, built for data entry. Enter payment vouchers and cash receipts with every note and coin counted, keep a running balance for each person, record bank deposits and exchanges, and see where the cash went in the cash book. Nothing has to be reconciled or closed. Separate from BOH: its own database and its own login. Everything works from the keyboard, in the style of Tally.
 
+**Latest version: 0.26.1.** See CHANGES.md for what changed in each version.
+
+## Download
+
+Open the repo's **Releases** page and download the `.exe` from the newest release (tag `vX.Y.Z`). It is a portable Windows app: no installer, just run it. Your data stays in `%APPDATA%\Cash Desk`, so a new version opens with everything you had.
+
 All screenshots below use dummy data (invented names and amounts).
 
 | | |
@@ -55,15 +61,17 @@ Each note and coin keeps its real colour everywhere it appears (₹500 stone gre
 ## License key
 
 - On first start, before the data opens, Cash Desk asks for a license key made in Key Admin (keys start with `CSH-`). A key works on one PC only; a new PC needs a new key.
-- The key is checked online once, then the app opens offline. It renews in the background once a day and keeps opening for 7 days without the internet.
+- The key is checked online once, then the app opens offline. Each start checks the key online once in the background, and it renews once a day. It keeps opening for 7 days without the internet, but never past the key's own end date.
+- Key Admin can make 1 day and 1 week keys for trials. When a key ends or is cancelled, Cash Desk notices within a minute while it is open: it hides its window and shows the key window. A new key brings the window back; closing the key window closes Cash Desk.
+- A reinstall, or a deleted license file, finds the key again: Cash Desk asks the key server whether a key is already active on this computer and opens without the key being typed again. The key window has Check again.
 - The check lives in `src/license/` (the same drop-in as Bank Receipt Check and CSD Receipt, from the AuthApp repo). `src/license/config.json` holds the key server address and its public key; empty values switch the check off.
 - The key window is the one thing that goes online, from the main process; the app's own window still has every web request blocked.
 
 ## Running and building
 
 - `npm start` runs from source (it needs Windows account storage; for tests on other systems see `CASHDESK_TEST_KEYSTORE`).
-- `npm test` runs the tests (137).
-- `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main.
+- `npm test` runs the tests.
+- `npm run dist:win` builds the portable .exe. GitHub Actions also builds it on every push to main. A commit with `[skip ci]` in its message (like README-only changes) builds nothing.
 - A push to main with a new version in `package.json` also publishes a GitHub release (tag `vX.Y.Z`) with the .exe and that version's CHANGES.md notes. A version that already has a release is left as it is.
 - Before a release: bump the version, add a CHANGES.md entry, run `python3 -I scripts-security-csp.py` and the tests.
 - `scripts/ui-smoke*.cjs` drive the real app with Playwright (they set `LICENSE_TEST_OFF`, unpackaged runs only); `scripts/license-smoke.cjs` checks the key window against a stand-in key server; `scripts/demo-shots.cjs` makes the screenshots above.
