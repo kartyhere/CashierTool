@@ -100,3 +100,8 @@ button.link {
   font: inherit; cursor: pointer;
 }
 .small { color: var(--muted); font-size: 11px; margin: 10px 0 0; }
+#recheck {
+  width: 100%; margin-top: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+#recheck:disabled { opacity: 0.6; cursor: default; }

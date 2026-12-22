@@ -4,8 +4,13 @@
 // - Off when config.server or config.publicKey is empty: the app runs as before, with no key.
 // - A key is activated once, online, and locks to this PC. The server sends back a signed license.
 // - The license is checked here without internet. It is renewed online when it is a day old, and the
-//   app keeps running offline for up to 7 days after the last renewal.
-// - The internet is used for nothing but these two calls to config.server.
+//   app keeps running offline for up to 7 days after the last renewal, never past the key's end (short
+//   keys of 1 day or 1 week end on time, online or not).
+// - stillValid() is for a check while the app is open, so a key that ends or is cancelled stops it then.
+// - Restore (21 Dec 2026): when this PC has no saved license (the file was deleted), the app asks the server
+//   whether a key is already locked to this PC, with no key typed. An active key comes back as a license for
+//   this PC only (never the key text); a cancelled or ended key says so. The key window has Check again.
+// - The internet is used for nothing but these calls to config.server.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -124,8 +129,17 @@ function createLicenseClient(opts) {
     }
   }
 
+  // The raw file, for the one flag kept beside the license (signInSetUp, used by Bank Receipt Check).
+  function readRaw() {
+    try { return JSON.parse(fs.readFileSync(opts.file, 'utf8')) || {}; } catch { return {}; }
+  }
+
   function write(state) {
     const data = { v: 1, license: state.license || null, lastRun: state.lastRun || nowSec() };
+    const raw = readRaw();
+    if (state.signInSetUp || raw.signInSetUp === true) data.signInSetUp = true;
+    // Extra values an app keeps beside its license (Bank Receipt Check: a copy of the people who can sign in).
+    if (raw.extra && typeof raw.extra === 'object') data.extra = raw.extra;
     if (state.key) {
       if (opts.protect) data.keyProtected = opts.protect.encrypt(state.key);
       else data.key = state.key;
@@ -182,9 +196,9 @@ function createLicenseClient(opts) {
     return { state: 'needs_key', code: code || null, message: code ? (MESSAGES[code] || MESSAGES.server) : null };
   }
 
-  /** Renews online. A final "no" from the server removes the saved license. */
+  /** Renews online (by key, or by this PC when the key isn't saved). A final "no" removes the saved license. */
   async function renew(saved) {
-    const r = await ask('check', saved.key);
+    const r = saved.key ? await ask('check', saved.key) : await ask('restore');
     if (r.ok && r.payload.exp <= nowSec()) {
       // The server still counts it, but its end date has passed by this PC's clock.
       return { state: 'failed', code: 'expired' };
@@ -197,11 +211,28 @@ function createLicenseClient(opts) {
     return { state: 'failed', code: r.code };
   }
 
+  /**
+   * No saved key or license on this PC: asks the server for the license of a key already locked to this PC.
+   * 'ok' when there is an active one; otherwise needs_key with why (cancelled, expired, network) or none.
+   */
+  async function restore() {
+    if (!enabled) return { state: 'off' };
+    const saved = read();
+    const r = await ask('restore');
+    if (r.ok && r.payload.exp > nowSec()) {
+      write({ key: saved && saved.key, license: r.license, lastRun: nowSec() });
+      return okState(r.payload, { restored: true });
+    }
+    if (r.ok) return needsKey('expired');
+    if (r.code === 'not_found') return needsKey(null);
+    return needsKey(r.code);
+  }
+
   /** What the app should do at start: 'off' or 'ok' -> open; 'needs_key' -> ask for a key. */
   async function status() {
     if (!enabled) return { state: 'off' };
     const saved = read();
-    if (!saved || !saved.key) return needsKey(null);
+    if (!saved || (!saved.key && !saved.license)) return restore();
     const now = nowSec();
     const p = saved.license ? check(saved.license) : null;
 
@@ -224,11 +255,22 @@ function createLicenseClient(opts) {
     return okState(p, { renewDue: now - p.iat >= REFRESH_AFTER });
   }
 
+  /**
+   * Quick check without internet while the app is open: false once the key's end has passed by this
+   * PC's clock, or once a renewal was refused (cancelled, for example) and the saved license removed.
+   */
+  function stillValid() {
+    if (!enabled) return true;
+    const saved = read();
+    const p = saved && saved.license ? check(saved.license) : null;
+    return Boolean(p) && nowSec() < p.exp;
+  }
+
   /** Renewal in the background while the app runs. Never throws; returns what happened. */
   async function renewInBackground() {
     if (!enabled) return { state: 'off' };
     const saved = read();
-    if (!saved || !saved.key) return { state: 'none' };
+    if (!saved || (!saved.key && !saved.license)) return { state: 'none' };
     try {
       return await renew(saved);
     } catch {
@@ -253,10 +295,64 @@ function createLicenseClient(opts) {
     const saved = read();
     const p = saved && saved.license ? check(saved.license) : null;
     if (!p) return { state: 'none' };
-    return { state: 'ok', holder: p.holder, hint: p.hint, expiresAt: new Date(p.exp * 1000).toISOString(), checkedAt: new Date(p.iat * 1000).toISOString() };
+    // keySaved: false after a restore, until the key is typed (Bank Receipt Check asks for it to set up sign-in again).
+    return { state: 'ok', holder: p.holder, hint: p.hint, expiresAt: new Date(p.exp * 1000).toISOString(), checkedAt: new Date(p.iat * 1000).toISOString(), keySaved: Boolean(saved.key) };
   }
 
-  return { enabled, status, activate, renewInBackground, info, deviceHash: dev };
+  /**
+   * True when the typed key is the one locked to this computer (dashes, spaces and case don't matter).
+   * Compared with the saved key; when only a restored license is saved, checked once online and then kept.
+   * Bank Receipt Check uses it to reset a forgotten sign-in password and to set sign-in up again.
+   */
+  async function keyMatches(typedKey) {
+    if (!enabled) return false;
+    const saved = read();
+    if (!saved || !saved.license || !check(saved.license)) return false;
+    const flat = (k) => String(k || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const b = flat(typedKey);
+    if (!b || b.length > 60) return false;
+    if (saved.key) {
+      const a = Buffer.from(flat(saved.key));
+      return a.length === b.length && crypto.timingSafeEqual(a, Buffer.from(b));
+    }
+    const typed = String(typedKey).trim().toUpperCase();
+    const r = await ask('check', typed);
+    if (!r.ok) return false;
+    write({ key: typed, license: r.license, lastRun: nowSec() });
+    return true;
+  }
+
+  /**
+   * Bank Receipt Check: sign-in has been set up on this PC. Kept beside the license so that deleting the people
+   * file alone can't bring back the first-time setup without the key. Only written when a license file exists.
+   */
+  function markSignInSetUp() {
+    if (!enabled) return;
+    const saved = read();
+    if (!saved || readRaw().signInSetUp === true) return;
+    write({ key: saved.key, license: saved.license, lastRun: saved.lastRun, signInSetUp: true });
+  }
+  const signInSetUpBefore = () => enabled && readRaw().signInSetUp === true;
+
+  /** An extra value kept beside the license; only when licensing is on and a license file exists. */
+  function getExtra(name) {
+    if (!enabled) return undefined;
+    const raw = readRaw();
+    return raw.extra && typeof raw.extra === 'object' ? raw.extra[name] : undefined;
+  }
+  function setExtra(name, value) {
+    if (!enabled) return false;
+    const raw = readRaw();
+    if (raw.v !== 1) return false;
+    raw.extra = { ...(raw.extra && typeof raw.extra === 'object' ? raw.extra : {}), [name]: value };
+    fs.mkdirSync(path.dirname(opts.file), { recursive: true });
+    const tmp = `${opts.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(raw, null, 2));
+    fs.renameSync(tmp, opts.file);
+    return true;
+  }
+
+  return { enabled, status, restore, activate, renewInBackground, stillValid, info, keyMatches, markSignInSetUp, signInSetUpBefore, getExtra, setExtra, deviceHash: dev };
 }
 
 module.exports = { createLicenseClient, verifyToken, deviceHash, readMachineId, MESSAGES };

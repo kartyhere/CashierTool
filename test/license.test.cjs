@@ -55,6 +55,8 @@ function fakeServer({ app = 'cash-desk', answer } = {}) {
     const body = JSON.parse(init.body);
     sent.push(body);
     if (answer) return { json: async () => answer };
+    // No key is active on a new computer yet: the first start's look-up finds none.
+    if (body.action === 'restore') return { json: async () => ({ ok: false, code: 'not_found' }) };
     const now = Math.floor(Date.now() / 1000);
     const payload = { v: 1, typ: 'license', app, dev: body.device, holder: 'Test Desk', hint: 'AB12', iat: now, exp: now + 30 * 86400, off: now + 7 * 86400 };
     const b = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -72,11 +74,13 @@ test('a key activates for Cash Desk on this computer only, then opens offline', 
   });
   const c = make(srv.fetch);
   assert.equal((await c.status()).state, 'needs_key');
+  assert.equal(srv.sent[0].action, 'restore', 'a new computer first asks whether a key is already active on it');
+  assert.equal(srv.sent[0].key, undefined);
   const r = await c.activate(' csh-ab12-cd34-ef56-gh78 ');
   assert.equal(r.ok, true);
-  assert.equal(srv.sent[0].app, 'cash-desk');
-  assert.equal(srv.sent[0].key, 'CSH-AB12-CD34-EF56-GH78');
-  assert.equal(srv.sent[0].device, deviceHash('cash-desk', 'pc-1'));
+  assert.equal(srv.sent[1].app, 'cash-desk');
+  assert.equal(srv.sent[1].key, 'CSH-AB12-CD34-EF56-GH78');
+  assert.equal(srv.sent[1].device, deviceHash('cash-desk', 'pc-1'));
   // Next start: no network needed.
   const offline = make(async () => { throw new Error('offline'); });
   assert.equal((await offline.status()).state, 'ok');
@@ -110,4 +114,31 @@ test('a license signed by anyone else is refused', () => {
   const body = Buffer.from(JSON.stringify({ v: 1, typ: 'license', app: 'cash-desk' })).toString('base64url');
   const sig = crypto.sign(null, Buffer.from(body), privateKey).toString('base64url');
   assert.equal(verifyToken(`${body}.${sig}`, Buffer.from(other, 'base64url').toString('base64')), null);
+});
+
+test('a 1 day key stops when it ends, offline too, and the open app notices', async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const pub = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url').toString('base64');
+  let now = Date.parse('2026-12-22T10:00:00Z');
+  const iat = Math.floor(now / 1000);
+  const file = tmpFile();
+  const opts = {
+    appId: 'cash-desk', config: { server: 'https://x.supabase.co/functions/v1/license', publicKey: pub }, file,
+    deviceId: () => 'test', now: () => now, fetch: async () => { throw new TypeError('offline'); },
+  };
+  const dev = deviceHash('cash-desk', 'test');
+  const payload = { v: 1, typ: 'license', app: 'cash-desk', kid: 'k', hint: 'AB12', holder: 'Trial', dev,
+    iat, exp: iat + 86400, off: iat + 86400 };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const token = `${body}.${crypto.sign(null, Buffer.from(body), privateKey).toString('base64url')}`;
+  fs.writeFileSync(file, JSON.stringify({ v: 1, key: 'CSH-AAAA-BBBB-CCCC-AB12', license: token, lastRun: iat }));
+  const c = createLicenseClient(opts);
+  now += 23 * 3600e3;
+  assert.equal((await c.status()).state, 'ok');
+  assert.equal(c.stillValid(), true);
+  now += 2 * 3600e3;
+  assert.equal(c.stillValid(), false);
+  const s = await c.status();
+  assert.equal(s.state, 'needs_key');
+  assert.equal(s.code, 'expired');
 });

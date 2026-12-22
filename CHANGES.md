@@ -1,5 +1,11 @@
 # Cash Desk changes
 
+## 0.26.1 — License key checked while Cash Desk is open
+- **A key that ends is noticed while Cash Desk is open.** Key Admin can now make 1 day and 1 week keys for trials. When a key ends, or is cancelled, Cash Desk notices within a minute: it hides its window and shows the key window. A new key brings the window back; closing the key window closes Cash Desk. Before, it was noticed only at the next start.
+- **Each start checks the key online once,** in the background. Offline, Cash Desk opens as before. The 7 offline days never reach past a key's end, so a short key stops on time without internet too.
+- **A reinstall finds the key again.** If the license file is deleted or Cash Desk is reinstalled, it asks the key server whether a key is already active on this computer and opens without the key being typed again. The key window has Check again.
+- `src/license/` is copied unchanged from the AuthApp repo, the same copy Bank Receipt Check uses. Checked: unit tests that run without packages (license, core, engine, nav, design, package). Not checked here: the window tests and the .exe on Windows.
+
 ## 0.26.0 — Damaged notes
 - **Damaged notes (A on the home screen).** Type how many damaged notes you keep aside, note by note. You can type the amount too, and Cash Desk checks that the notes add up to it before saving. These notes are added to the cash balance, so Cash Desk's balance matches Tally's even though they are not in the drawer.
 - **They are never paid out or deposited.** The drawer, payout suggestions and bank deposits use only the good notes. The home screen shows the drawer, the damaged notes kept aside, and the cash balance with both. The day's Closing includes them.
